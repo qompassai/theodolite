@@ -1308,6 +1308,10 @@ env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 # (Phase 1 census, DIVER-INTERPLAY.md SS1) -- enabling it here
 # would diverge from Diver's live interplay, so it is a walk
 # item (IMPROVEMENT-WALK.md W-1), not a silent adoption.
+# W-1 RULED (Owner, 2026-11-29): the divergence is adopted --
+# marksman is wired as the [[server]] stanza directly below
+# (diagnostics_owner = false; this checker keeps .md
+# diagnostics ownership).
 [[checker]]
 id = "markdownlint-cli2-check"
 parser = "glslang-validator-1"
@@ -1327,6 +1331,68 @@ max_output_bytes = 1048576
 max_diagnostics = 512
 root_markers = [".markdownlint-cli2.jsonc", ".markdownlint-cli2.yaml", ".markdownlint.jsonc", ".markdownlint.yaml", ".git"]
 command = ["/home/phaedrus/.local/share/theodolite/bin/markdownlint-cli2-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Markdown server: marksman 2026-02-08 via probe wrapper
+# (next-ten-20261129 set 1, server half -- IMPROVEMENT-WALK W-1,
+# RULED by the Owner 2026-11-29: adopt, diagnostics off, soak
+# first). Diver has marksman_ls fully configured but commented
+# out of its enable list while its coverage registry names
+# marksman Markdown's canonical LSP (census SS1: declared and
+# live interplay disagree) -- this stanza is that recorded
+# divergence, adopted on the Owner's ruling. History check
+# (2026-11-29): the disable predates the oldest surviving
+# config backup (2026-10-06) and no commit message, CHANGELOG
+# entry, comment, or daily log anywhere records a reason --
+# no rendering trouble, no noise complaint; all three Markdown
+# LSPs sit commented together (a no-Markdown-LSP editor
+# posture, not a marksman defect record).
+# diagnostics_owner = FALSE: markdownlint-cli2-check keeps .md
+# diagnostics ownership; marksman serves the cross-file
+# link/reference graph (references / definition / hover /
+# symbols) by name. Measured overlap (2026-11-29, W-1
+# investigation): on the 202-file prima-canonical-base record
+# tree marksman reported exactly 1 diagnostic (an ambiguous-
+# document link, code 1 -- a class no Diver linter checks)
+# against markdownlint-cli2's 4,917 style findings on the same
+# files (estate ruleset): zero overlap by kind and position.
+# INDEX PRE-CHECK (2026-11-29): the 3,031-file Diver tree
+# indexes to a stable workspace/symbol answer in ~2.5 s at
+# ~153 MB peak RSS -- not pathological; whole-corpus roots are
+# claimable on that evidence.
+# ROOT LAW (measured): marksman builds NO workspace graph
+# unless the session root carries .git / .marksman.toml / .hg
+# / .svn (Diver's root_markers) -- a markerless root yields a
+# standalone-document server (symbols/hover only, no cross-
+# file answers, no diagnostics). Bridge workspaces are
+# normally git roots; the soak watches for exceptions.
+# CONFIG LAW (measured): this build never sends
+# workspace/configuration requests and does not observably
+# react to didChangeConfiguration, so the settings below --
+# Diver's marksman_ls settings verbatim -- are inert today
+# (the bridge still needs them declared: session.rs errors
+# if a server requests configuration with none declared, and
+# a future build may ask). The operative configuration today
+# is the root's .marksman.toml plus marksman's defaults;
+# Diver's diagnostics level/ignored settings do NOT reach
+# the server (its findings carry marksman's own severities),
+# which is precisely why ownership stays with the checker.
+# SOAK CRITERIA (before any ownership promotion, the
+# basedpyright pattern): sampled references/definition
+# answers on a real corpus web agree with grep ground truth;
+# no marksman-attributable session failures; promotion and
+# any Diver-side enablement are separate later rulings.
+[[server]]
+id = "marksman"
+binary = "/home/phaedrus/.local/share/theodolite/bin/marksman-lsp"
+version_probe = ["--version"]
+expect_version = "2026-02-08-dirty"
+languages = ["markdown"]
+extensions = ["md", "mdx"]
+language_ids = { md = "markdown", mdx = "markdown" }
+readiness = "immediate"
+diagnostics_owner = false
+settings = { marksman = { core = { exclude = ["build/**", "dist/**", ".git/**", "node_modules/**", ".obsidian/**", ".venv/**"], follow_links = true, include = ["**/*.md", "**/*.mdx"], markdown_extensions = ["definition-lists", "footnotes", "wiki-links", "front-matter", "task-lists", "strikethrough", "tables"], root_path = "." }, diagnostics = { enabled = true, ignored = ["frontmatter-missing"], level = "information" }, index = { build_on_change = false, build_on_save = true }, server = { completion = true, hover = true, reference = true }, workspace = { include = ["**/*.md", "**/*.markdown"], exclude = ["node_modules/**", "**/tmp/**"] } } }
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 
 # --- Shell: ShellCheck as a cross-check checker (next-ten-

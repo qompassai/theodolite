@@ -868,7 +868,7 @@ fn checker_bound_and_marker_violations_are_rejected() {
 }
 
 /// The acceptance gate from the gdshader coordination update: the
-/// CURRENT deployed bridge.toml shape — 43 server stanzas and the
+/// CURRENT deployed bridge.toml shape — 44 server stanzas and the
 /// 11 checker stanzas, with `send_root_path = true` on gdshader-lsp
 /// and apex-language-server — must load. (Shape re-pinned at the
 /// batch-5 repo sync, 2026-11-28; re-pinned again at next-10 set 1
@@ -888,12 +888,14 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next-ten-20261129 sets 3/4/5/7/8/10: +staticcheck-check,
 /// +biome-check, +clang-tidy-check, +yamllint-check, +ktlint-check,
 /// +buf-check checkers. Sets 6 (Salesforce) and 9 (GDScript) held
-/// for the improvement walk -- see EXECUTION-20261129 note.)
+/// for the improvement walk -- see EXECUTION-20261129 note;
+/// and at improvement-walk W-1 (Owner ruling 2026-11-29):
+/// +marksman server, diagnostics_owner = false.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 43);
+    assert_eq!(config.servers.len(), 44);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -923,7 +925,18 @@ fn deployed_bridge_toml_shape_loads() {
         .server_by_id("gdshader-lsp")
         .expect("gdshader stanza present");
     assert!(gdshader.send_root_path);
-    assert_eq!(config.servers.iter().filter(|s| s.send_root_path).count(), 2);
+    assert_eq!(
+        config.servers.iter().filter(|s| s.send_root_path).count(),
+        2
+    );
+    // W-1 (Owner ruling 2026-11-29): marksman is present as the
+    // Markdown feature server and must NOT own diagnostics --
+    // markdownlint-cli2-check keeps .md diagnostics ownership.
+    let marksman = config
+        .server_by_id("marksman")
+        .expect("marksman stanza present");
+    assert!(!marksman.diagnostics_owner);
+    assert_eq!(marksman.extensions, ["md", "mdx"]);
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---

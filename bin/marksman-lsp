@@ -1,0 +1,9 @@
+#!/bin/sh
+# Theodolite bridge wrapper for marksman 2026-02-08 (Arch package
+# marksman 20260208-4; binary /usr/bin/marksman). The server needs
+# the `server` argv (bridge law: argv-needing servers go through
+# bin/ wrappers); the binary's own --version exit path answers the
+# probe verbatim ("2026-02-08-dirty" -- the package's snapshot
+# build string, probed on primo 2026-11-29).
+if [ "$1" = "--version" ]; then exec /usr/bin/marksman --version; fi
+exec /usr/bin/marksman server
