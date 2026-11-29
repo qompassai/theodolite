@@ -1512,3 +1512,36 @@ max_diagnostics = 512
 root_markers = [".yamllint", ".yamllint.yaml", ".yamllint.yml", ".git"]
 command = ["/home/phaedrus/.local/share/theodolite/bin/yamllint-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Kotlin: ktlint as a cross-check checker (next-ten-
+# 20261129 set 8). Diver's ktlint linter
+# (lua/linters/ktlint.lua): --reporter=plain, --log-level=none,
+# rule id as code, baseline file honoured when present. Lint
+# only: ktlint's formatter half (-F) has no bridge channel
+# (Diver's formatter chain is ktfmt -> ktlint; the bridge has
+# no formatter channel at all). Rules channel is .editorconfig
+# and nothing else -- Diver's own root .editorconfig carries no
+# Kotlin section, so a project's own governs; an .editorconfig
+# discovered walking up is passed via --editorconfig. Pin:
+# ktlint 1.8.0 (ktlint versions track Kotlin versions; a bump
+# is a re-gate). kotlin-language-server owns .kt diagnostics.
+[[checker]]
+id = "ktlint-check"
+parser = "glslang-validator-1"
+binary = "/home/phaedrus/.local/share/theodolite/bin/ktlint-check"
+version_probe = ["--version"]
+expect_version = "ktlint-check 1.0.0\nktlint version 1.8.0"
+languages = ["kotlin"]
+extensions = ["kt", "kts"]
+language_ids = { kt = "kotlin", kts = "kotlin" }
+stage_by_extension = { kt = "frag", kts = "frag" }
+authority = "cross-check"
+trigger = "on-sync"
+debounce_ms = 250
+timeout_ms = 60000
+max_input_bytes = 4194304
+max_output_bytes = 1048576
+max_diagnostics = 512
+root_markers = [".editorconfig", ".git"]
+command = ["/home/phaedrus/.local/share/theodolite/bin/ktlint-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
