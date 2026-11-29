@@ -1294,3 +1294,37 @@ max_diagnostics = 512
 root_markers = [".git"]
 command = ["/home/phaedrus/.local/share/theodolite/bin/ron-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}"]
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Markdown: markdownlint-cli2 as a cross-check checker
+# (next-ten-20261129 set 1, checker half). Diver's live Markdown
+# linter (lua/linters/markdownlint-cli2.lua): stdin-shaped spec,
+# source 'markdownlint-cli2', code = rule id. The wrapper
+# discovers a .markdownlint-cli2/.markdownlint config walking up
+# from the real file's directory and passes it via --config
+# (Diver's root markers); the estate ruleset of record is the
+# Diver repo's .markdownlint.yaml (MD013 120 / MD033 allowlist).
+# The set's server half (marksman) is NOT wired: Diver has
+# marksman_ls configured but commented out of its enable list
+# (Phase 1 census, DIVER-INTERPLAY.md SS1) -- enabling it here
+# would diverge from Diver's live interplay, so it is a walk
+# item (IMPROVEMENT-WALK.md W-1), not a silent adoption.
+[[checker]]
+id = "markdownlint-cli2-check"
+parser = "glslang-validator-1"
+binary = "/home/phaedrus/.local/share/theodolite/bin/markdownlint-cli2-check"
+version_probe = ["--version"]
+expect_version = "markdownlint-cli2-check 1.0.0\nmarkdownlint-cli2 v0.24.2 (markdownlint v0.42.2)"
+languages = ["markdown"]
+extensions = ["md", "mdx"]
+language_ids = { md = "markdown", mdx = "markdown" }
+stage_by_extension = { md = "frag", mdx = "frag" }
+authority = "cross-check"
+trigger = "on-sync"
+debounce_ms = 250
+timeout_ms = 15000
+max_input_bytes = 4194304
+max_output_bytes = 1048576
+max_diagnostics = 512
+root_markers = [".markdownlint-cli2.jsonc", ".markdownlint-cli2.yaml", ".markdownlint.jsonc", ".markdownlint.yaml", ".git"]
+command = ["/home/phaedrus/.local/share/theodolite/bin/markdownlint-cli2-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
