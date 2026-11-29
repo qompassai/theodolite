@@ -1545,3 +1545,41 @@ max_diagnostics = 512
 root_markers = [".editorconfig", ".git"]
 command = ["/home/phaedrus/.local/share/theodolite/bin/ktlint-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Protobuf: buf lint as a cross-check checker (next-ten-
+# 20261129 set 10). Diver's buf_lint linter
+# (lua/linters/buf_lint.lua): buf lint . --error-format=json
+# --path <rel> from the workspace root, every violation at
+# ERROR, rule type as code. (Diver's spec names the source
+# 'buf' while its runner publishes the linter name; the
+# bridge's provenance is the checker id, so the tension does
+# not arise here.) Scope: no buf.yaml / buf.work.yaml root
+# walking up from the real file's directory = documented
+# no-op. The buf.yaml version has NO Diver precedent (Diver
+# ships no buf.yaml); the nearest estate precedent is the
+# dotfiles template at version: v2, and buf 1.75.0 reads v1
+# and v2 configs alike -- the wrapper takes each project's
+# config as found. Default lint categories fight non-standard
+# layouts (PACKAGE_DIRECTORY_MATCH on a flat probe tree,
+# primo 2026-11-29): the project's config answers that, not
+# the wrapper. protols owns .proto diagnostics.
+[[checker]]
+id = "buf-check"
+parser = "glslang-validator-1"
+binary = "/home/phaedrus/.local/share/theodolite/bin/buf-check"
+version_probe = ["--version"]
+expect_version = "buf-check 1.0.0\n1.75.0"
+languages = ["proto"]
+extensions = ["proto"]
+language_ids = { proto = "proto" }
+stage_by_extension = { proto = "frag" }
+authority = "cross-check"
+trigger = "on-sync"
+debounce_ms = 250
+timeout_ms = 30000
+max_input_bytes = 4194304
+max_output_bytes = 1048576
+max_diagnostics = 512
+root_markers = ["buf.yaml", "buf.work.yaml", ".git"]
+command = ["/home/phaedrus/.local/share/theodolite/bin/buf-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }

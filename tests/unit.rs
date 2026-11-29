@@ -884,7 +884,11 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at set 10: +lemminx server;
 /// and at set 11: +ron-check checker;
 /// and at next-ten-20261129 set 1: +markdownlint-cli2-check checker;
-/// and at next-ten-20261129 set 2: +shellcheck-check checker.)
+/// and at next-ten-20261129 set 2: +shellcheck-check checker;
+/// and at next-ten-20261129 sets 3/4/5/7/8/10: +staticcheck-check,
+/// +biome-check, +clang-tidy-check, +yamllint-check, +ktlint-check,
+/// +buf-check checkers. Sets 6 (Salesforce) and 9 (GDScript) held
+/// for the improvement walk -- see EXECUTION-20261129 note.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
@@ -912,6 +916,7 @@ fn deployed_bridge_toml_shape_loads() {
             "clang-tidy-check",
             "yamllint-check",
             "ktlint-check",
+            "buf-check",
         ]
     );
     let gdshader = config

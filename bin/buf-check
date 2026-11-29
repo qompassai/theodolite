@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""buf-check 1.0.0 -- theodolite checker wrapper (glslang profile).
+
+Runs buf lint as Diver's buf_lint linter does (lua/linters/
+buf_lint.lua): `buf lint . --error-format=json --path <rel>`
+from the workspace root, every violation at ERROR, the rule
+type as code. Source naming: Diver's spec says 'buf', its
+runner overwrites with the linter name at publish; the bridge's
+provenance is the checker id (buf-check), so the tension does
+not arise here -- recorded in the Phase 1 census, §10.
+
+Scope law: buf lint is meaningless without a buf workspace.
+The root is the nearest ancestor of {file_dir} carrying
+buf.yaml / buf.work.yaml (Diver's root markers); with no root,
+the run is a documented no-op. The buf.yaml VERSION question
+has no Diver precedent (Diver ships no buf.yaml); the nearest
+estate precedent is the dotfiles template at version: v2, and
+buf 1.75.0 reads v1 and v2 configs alike -- this wrapper takes
+each project's config as it finds it and invents none. Default
+lint categories fight non-standard layouts (PACKAGE_DIRECTORY_
+MATCH fired on a flat probe tree on primo 2026-11-29): that is
+the project's config to answer, not the wrapper's.
+
+Boundary, recorded honestly (the luacheck class): buf lints
+the on-disk file under the root; the bridge's buffer bytes are
+not what buf reads. buf exit codes: 0 clean, 100 violations;
+anything else fails loud, never a silent zero.
+"""
+import json
+import os
+import subprocess
+import sys
+
+VERSION = "buf-check 1.0.0"
+BUF = "/usr/bin/buf"
+ROOT_MARKERS = ("buf.yaml", "buf.work.yaml", "buf.lock")
+
+
+def fail_loud(detail):
+    sys.stdout.write("buf-check: unparseable output: %s\n" % detail)
+    return 1
+
+
+def find_root(start_dir):
+    d = os.path.abspath(start_dir)
+    while True:
+        for name in ROOT_MARKERS:
+            if os.path.isfile(os.path.join(d, name)):
+                return d
+        parent = os.path.dirname(d)
+        if parent == d:
+            return None
+        d = parent
+
+
+def main(argv):
+    if argv and argv[0] == "--version":
+        out = subprocess.run([BUF, "--version"], capture_output=True,
+                             text=True).stdout.splitlines()
+        print(VERSION)
+        print(out[0].strip() if out else "buf unknown")
+        return 0
+
+    args = argv[1:] if argv and argv[0] == "--" else argv
+    try:
+        out_idx = args.index("-o") if "-o" in args else args.index("--output")
+        output_path = args[out_idx + 1]
+        dep_idx = args.index("--depfile")
+        depfile_path = args[dep_idx + 1]
+        target = args[-2]
+        file_dir = args[-1]
+    except (ValueError, IndexError):
+        return fail_loud("argv shape")
+
+    with open(depfile_path, "w", encoding="utf-8") as f:
+        f.write("%s: %s\n" % (output_path, target))
+    with open(output_path, "w", encoding="utf-8"):
+        pass
+
+    err = sys.stderr
+    err.write("stdin\n")
+
+    root = find_root(file_dir)
+    if root is None:
+        return 0  # out of scope by design (see header)
+    rel = os.path.relpath(os.path.abspath(target), root)
+
+    proc = subprocess.run(
+        [BUF, "lint", ".", "--error-format=json", "--path", rel],
+        capture_output=True, text=True, cwd=root)
+    if proc.returncode not in (0, 100):
+        return fail_loud("buf exit %d: %s"
+                         % (proc.returncode, proc.stderr.strip()[:200]))
+
+    diags = []
+    for line in proc.stdout.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            f = json.loads(line)
+        except ValueError:
+            return fail_loud(line[:200])
+        if os.path.normpath(f.get("path", "")) != os.path.normpath(rel):
+            continue  # belongs-to-buffer filtering, as in Diver's specs
+        diags.append((int(f.get("start_line", 1)),
+                      int(f.get("start_column", 1)), "ERROR",
+                      "%s %s" % (f.get("type", ""), f.get("message", ""))))
+    if proc.returncode == 100 and not diags:
+        return fail_loud("exit 100 with no findings for target: %s"
+                         % proc.stdout[:200])
+    diags.sort(key=lambda d: (d[0], d[1]))
+
+    for line_no, col, sev, msg in diags:
+        err.write("%s: stdin:%d:%d: %s\n" % (sev, line_no, col, msg))
+    if diags:
+        err.write("ERROR: %d compilation errors. No code generated.\n"
+                  % len(diags))
+        sys.stdout.write("SPIR-V is not generated for failed compile or link\n")
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
