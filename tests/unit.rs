@@ -907,6 +907,7 @@ fn deployed_bridge_toml_shape_loads() {
             "ron-check",
             "markdownlint-cli2-check",
             "shellcheck-check",
+            "staticcheck-check",
         ]
     );
     let gdshader = config

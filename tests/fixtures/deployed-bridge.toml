@@ -1363,3 +1363,38 @@ max_diagnostics = 512
 root_markers = [".git"]
 command = ["/home/phaedrus/.local/share/theodolite/bin/shellcheck-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Go: staticcheck as a cross-check checker (next-ten-
+# 20261129 set 3). Diver's standalone Go linter
+# (lua/linters/staticcheck.lua): -f json, source 'staticcheck'.
+# Check-set choice, named per the Phase 1 census: Diver's
+# standalone channel runs -checks SA* while its gopls channel
+# runs staticcheck at the default 'all'; this checker mirrors
+# the standalone channel, so SA*. gopls owns .go diagnostics.
+# Version pairing (the set's named trap): staticcheck 2026.2.2
+# (0.8.2) is pinned against Go 1.27.4 -- pre-checked on primo
+# 2026-11-29 (bare tool catches planted U1000; the gate control
+# is an SA5009 plant). A bump of either side is a re-gate.
+# Package tool: the wrapper runs over the package in the real
+# file's directory and keeps only the target's findings; outside
+# a Go module it is a documented no-op.
+[[checker]]
+id = "staticcheck-check"
+parser = "glslang-validator-1"
+binary = "/home/phaedrus/.local/share/theodolite/bin/staticcheck-check"
+version_probe = ["--version"]
+expect_version = "staticcheck-check 1.0.0\nstaticcheck 2026.2.2 (0.8.2)"
+languages = ["go"]
+extensions = ["go"]
+language_ids = { go = "go" }
+stage_by_extension = { go = "frag" }
+authority = "cross-check"
+trigger = "on-sync"
+debounce_ms = 250
+timeout_ms = 60000
+max_input_bytes = 4194304
+max_output_bytes = 1048576
+max_diagnostics = 512
+root_markers = ["go.mod", "go.work", ".git"]
+command = ["/home/phaedrus/.local/share/theodolite/bin/staticcheck-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
