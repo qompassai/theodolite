@@ -1476,3 +1476,39 @@ max_diagnostics = 512
 root_markers = ["compile_commands.json", ".clang-tidy", "CMakeLists.txt", "meson.build", ".git"]
 command = ["/home/phaedrus/.local/share/theodolite/bin/clang-tidy-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- YAML: yamllint as a cross-check checker (next-ten-
+# 20261129 set 7). Diver's yamllint linter
+# (lua/linters/yamllint.lua): --format parsable, source
+# 'yamllint', parenthesised rule as code. Config: a .yamllint /
+# .yamllint.yaml / .yamllint.yml discovered walking up from the
+# real file's directory is passed via -c (Diver's root markers);
+# without one, yamllint's defaults apply -- Diver ships no
+# estate yamllint ruleset, so this checker invents none (an
+# estate-pinned ruleset is IMPROVEMENT-WALK.md W-5).
+# Ownership split (Diver's, kept): actionlint owns GitHub
+# workflow files -- actionlint-check scopes itself INTO
+# .github/workflows/, this wrapper scopes itself OUT of it, so
+# the pair never double-report a workflow file (proven in both
+# directions at the set gate). yaml-language-server owns YAML
+# diagnostics.
+[[checker]]
+id = "yamllint-check"
+parser = "glslang-validator-1"
+binary = "/home/phaedrus/.local/share/theodolite/bin/yamllint-check"
+version_probe = ["--version"]
+expect_version = "yamllint-check 1.0.0\nyamllint 1.38.0"
+languages = ["yaml"]
+extensions = ["yml", "yaml"]
+language_ids = { yml = "yaml", yaml = "yaml" }
+stage_by_extension = { yml = "frag", yaml = "frag" }
+authority = "cross-check"
+trigger = "on-sync"
+debounce_ms = 250
+timeout_ms = 15000
+max_input_bytes = 4194304
+max_output_bytes = 1048576
+max_diagnostics = 512
+root_markers = [".yamllint", ".yamllint.yaml", ".yamllint.yml", ".git"]
+command = ["/home/phaedrus/.local/share/theodolite/bin/yamllint-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }

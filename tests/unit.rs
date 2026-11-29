@@ -910,6 +910,7 @@ fn deployed_bridge_toml_shape_loads() {
             "staticcheck-check",
             "biome-check",
             "clang-tidy-check",
+            "yamllint-check",
         ]
     );
     let gdshader = config

@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""yamllint-check 1.0.0 -- theodolite checker wrapper (glslang profile).
+
+Runs yamllint as Diver's yamllint linter does (lua/linters/
+yamllint.lua, source 'yamllint', parenthesised rule as code):
+--format parsable over the target. Config law mirrors the
+luacheck pattern with Diver's root markers: a .yamllint /
+.yamllint.yaml / .yamllint.yml discovered walking up from the
+real file's directory ({file_dir}) is passed via -c; without one,
+yamllint's built-in defaults apply -- Diver ships no estate
+yamllint ruleset, so this wrapper invents none (the analysis
+file's 'pinned estate config' suggestion is exactly the kind of
+divergence the Owner's interplay rule reserves for a walk item;
+it is recorded in IMPROVEMENT-WALK.md, not implemented here).
+
+Ownership split (Diver's, kept): actionlint owns GitHub workflow
+files (Diver assigns it the yaml.ghaction / yaml.github
+filetypes; the bridge's actionlint-check scopes itself to
+.github/workflows/ directories). This wrapper is the mirror
+image: inside a .github/workflows directory it is a documented
+no-op, so the two checkers never double-report a workflow file.
+
+Severity map is Diver's: error -> ERROR, warning -> WARN,
+anything else -> INFO (bridge grammar: WARNING). yamllint exit
+codes: 0 clean, 1 findings (errors), 2 findings (warnings only)
+-- 1 and 2 are both findings; anything else fails loud.
+"""
+import os
+import re
+import subprocess
+import sys
+
+VERSION = "yamllint-check 1.0.0"
+YAMLLINT = "/usr/bin/yamllint"
+
+CONFIG_NAMES = (".yamllint", ".yamllint.yaml", ".yamllint.yml")
+LINE_RE = re.compile(r"^.+?:(\d+):(\d+): \[(error|warning)\] (.*)$")
+
+
+def fail_loud(detail):
+    sys.stdout.write("yamllint-check: unparseable output: %s\n" % detail)
+    return 1
+
+
+def find_config(start_dir):
+    d = os.path.abspath(start_dir)
+    while True:
+        for name in CONFIG_NAMES:
+            cand = os.path.join(d, name)
+            if os.path.isfile(cand):
+                return cand
+        parent = os.path.dirname(d)
+        if parent == d:
+            return None
+        d = parent
+
+
+def main(argv):
+    if argv and argv[0] == "--version":
+        out = subprocess.run([YAMLLINT, "--version"], capture_output=True,
+                             text=True).stdout.splitlines()
+        print(VERSION)
+        print(out[0].strip() if out else "yamllint unknown")
+        return 0
+
+    args = argv[1:] if argv and argv[0] == "--" else argv
+    try:
+        out_idx = args.index("-o") if "-o" in args else args.index("--output")
+        output_path = args[out_idx + 1]
+        dep_idx = args.index("--depfile")
+        depfile_path = args[dep_idx + 1]
+        target = args[-2]
+        file_dir = args[-1]
+    except (ValueError, IndexError):
+        return fail_loud("argv shape")
+
+    with open(depfile_path, "w", encoding="utf-8") as f:
+        f.write("%s: %s\n" % (output_path, target))
+    with open(output_path, "w", encoding="utf-8"):
+        pass
+
+    err = sys.stderr
+    err.write("stdin\n")
+    norm = os.path.normpath(file_dir)
+    if norm.endswith(os.path.join(".github", "workflows")):
+        return 0  # actionlint's scope (see header)
+
+    cmd = [YAMLLINT, "--format", "parsable"]
+    cfg = find_config(file_dir)
+    if cfg:
+        cmd += ["-c", cfg]
+    cmd.append(target)
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode not in (0, 1, 2):
+        return fail_loud("yamllint exit %d: %s"
+                         % (proc.returncode, proc.stderr.strip()[:200]))
+
+    diags = []
+    for line in proc.stdout.splitlines():
+        m = LINE_RE.match(line.strip())
+        if m:
+            sev = "ERROR" if m.group(3) == "error" else "WARNING"
+            diags.append((int(m.group(1)), int(m.group(2)), sev, m.group(4)))
+    if proc.returncode in (1, 2) and not diags:
+        return fail_loud("exit %d with no parseable findings: %s"
+                         % (proc.returncode, proc.stdout[:200]))
+    diags.sort(key=lambda d: (d[0], d[1]))
+
+    n_err = 0
+    for line_no, col, sev, msg in diags:
+        if sev == "ERROR":
+            n_err += 1
+        err.write("%s: stdin:%d:%d: %s\n" % (sev, line_no, col, msg))
+    if n_err:
+        err.write("ERROR: %d compilation errors. No code generated.\n" % n_err)
+        sys.stdout.write("SPIR-V is not generated for failed compile or link\n")
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
