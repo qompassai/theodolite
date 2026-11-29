@@ -305,3 +305,100 @@ schema skew 2.5.3/2.5.14/2.6.8 recorded (W-4).
 0.11.0 official release tarball and @biomejs/biome 2.6.8 (npm)
 under ~/.local/share/theodolite/ (Diver's own install routes
 use the same sources); gdtoolkit 4.5.0 in a venv (held set).
+
+**W-1 addendum (2026-11-29) — marksman server: RULED + LANDED.**
+Owner ruling 2026-11-29 08:16 PT: adopt marksman in theodolite
+(diagnostics off, soak first), over the walk's held state.
+Deployed shape now **44 servers / 19 checkers**; commit 0546529.
+Stanza: `marksman` via bin/marksman-lsp probe wrapper (Arch
+marksman 20260208-4; probe answers from the binary's own
+--version, "2026-02-08-dirty"); languages markdown; extensions
+md/mdx; diagnostics_owner = **false** — markdownlint-cli2-check
+keeps .md diagnostics ownership; marksman serves references /
+definition / hover / symbols by name. Settings mirror Diver's
+marksman_ls verbatim (see config law below).
+
+Gate (live bridge, ~/.local/share/pax/theodolite-next-ten-20261129/
+gate-w1.py; workspace /tmp/nextten-ws-w1, git-initialised):
+C1 planted broken link (source.md -> missing-doc.md) surfaced
+by marksman diagnostics-by-name, count 1 — TRIPPED; C2
+references on the planted heading returned the planted link
+location (source.md line 2) — TRIPPED; C3 definition on the
+planted link landed on the planted heading (target.md line 4)
+— TRIPPED; C4 markdownlint-cli2-check on the same lint-clean
+file stayed 0 — ownership unchanged. Full `cargo test`:
+10 suites / 144 tests green; fmt clean; clippy clean.
+
+**Investigation (Owner addendum, 2026-11-29 08:18 PT — the
+disable may have had a forgotten cause):**
+- *History.* marksman stood enabled in Diver from 2025-11-29
+  ('marksman', renamed 'marksman_ls' 2025-12-06) through the
+  2026-01-18 snapshot; the commented form predates the oldest
+  surviving live-config backup (2026-10-06) and the 2026-09-25
+  audit-fix state. No commit message, CHANGELOG entry, code
+  comment, or daily log anywhere records a reason — no
+  rendering problem, no noise complaint, no overlap finding.
+  All three Markdown LSPs (marksman, markdownoxide, rumdl)
+  sit commented together: a no-Markdown-LSP editor posture,
+  not a marksman defect record. The only estate text weighing
+  marksman is the 2026-11-27 programme deferral (PLAN.md
+  SS3): its link/reference diagnostics "don't serve the
+  bridge's code-validation purpose" and the deferral trigger
+  — *measured* record-link rot — was unmet. A priority call,
+  since revisited by the Owner with the feature-graph
+  benefit as the grounds.
+- *Overlap (measured, driver measure_marksman.py).* Same 202
+  files of the prima-canonical-base-20261124 record tree
+  (copied .md-only with a .marksman.toml root marker — see
+  root law): marksman **1** diagnostic total (stage5-hairgeom
+  README: "Ambiguous link to document 'CREDITS.md'", code 1,
+  severity 2 — a true finding; a link-graph class no Diver
+  linter checks); markdownlint-cli2 with the estate ruleset
+  **4,917** findings on the same files (MD060 4,038, MD013
+  646, MD032 65, ...), all style class, **0** in the flagged
+  file. Overlap: zero by kind and by position. The unique
+  channel's noise on record prose is 1 in 202 files — record
+  links are in fact nearly clean, agreeing with the 2026-11-27
+  "rot unmet" note. Diver's other Markdown linters (rumdl,
+  alex, cspell, panache, write_good) check style/prose, none
+  validates cross-file link targets.
+- *Index pre-check.* Diver tree (3,031 .md, .git root):
+  workspace/symbol answer stable in 2.51 s, peak RSS 152.5 MB,
+  CPU 3.49 s. Not pathological; whole-corpus roots claimable.
+- *Root law (measured).* Without .git / .marksman.toml / .hg
+  / .svn at the root, marksman builds no workspace graph at
+  all (probe fixture: 0 symbols, 0 diagnostics; with the
+  marker: full behaviour). The prima tree as it sits on disk
+  carries no marker — a session rooted there gets a
+  standalone-document server until a marker exists.
+- *Config law (measured).* This build never sends
+  workspace/configuration requests and shows no observable
+  reaction to didChangeConfiguration; it pushes diagnostics
+  without advertising a diagnosticProvider. Diver's settings
+  (diagnostics level 'information', ignored
+  frontmatter-missing, core include/exclude) therefore never
+  reach it — severities are marksman's own per-kind defaults
+  (wiki-link break = Error, file-link break / ambiguity =
+  Warning in probes). Operative config = root .marksman.toml
+  + defaults. The stanza still declares Diver's settings
+  verbatim: the bridge errors if a server requests
+  configuration with none declared, and a future build may
+  ask. This is the concrete reason diagnostics-off at the
+  bridge (diagnostics_owner = false) is the right mitigation
+  and a settings-level mitigation would not have been.
+- *Rendering.* Marksman advertises codeLens and
+  semanticTokens providers — editor display surfaces — but
+  the bridge exposes no code-lens or semantic-token tool, so
+  neither touches anything in theodolite. In Diver its
+  diagnostics would have rendered (diver shows signs from
+  WARN up; marksman's Warning-class findings qualify) — an
+  editor-side consideration for the separate Diver
+  enablement question, not for this wiring.
+
+**Soak criteria (promotion is a later ruling):** sampled
+references/definition answers on a real corpus web agree with
+grep ground truth; no marksman-attributable session failures;
+then decide diagnostics ownership (the basedpyright pattern)
+and Diver-side enablement separately. Gate drivers and
+measurement scripts: ~/.local/share/pax/theodolite-next-ten-20261129/
+(gate-w1.py, measure_marksman.py).
