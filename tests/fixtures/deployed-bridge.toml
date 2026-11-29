@@ -1439,3 +1439,40 @@ max_diagnostics = 512
 root_markers = ["biome.json", "biome.jsonc", "package.json", ".git"]
 command = ["/home/phaedrus/.local/share/theodolite/bin/biome-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- C/C++: clang-tidy as a cross-check checker (next-ten-
+# 20261129 set 5). Diver's clangtidy linter
+# (lua/linters/clangtidy.lua): --quiet, -p from the discovered
+# compilation database, check name as code, and NO invented
+# checks list -- the project's .clang-tidy is the only ruleset
+# (Diver ships none). Scope law (the set's defining trap, and
+# Diver's premise): the wrapper claims only files listed in a
+# discovered compile_commands.json (Diver's search order: the
+# file's directory, then build/, build-debug/, build-release/,
+# cmake-build-*/, out/ at each ancestor); no database, or a
+# database not listing the target, is a documented no-op.
+# Version: clang-tidy LLVM 23.1.5, matching the pinned clangd
+# 23.1.5 pair. clangd owns C/C++ diagnostics (and in Diver,
+# clangd also runs --clang-tidy; theodolite's clangd stanza
+# does not pass that flag, so this checker is the bridge's
+# clang-tidy channel).
+[[checker]]
+id = "clang-tidy-check"
+parser = "glslang-validator-1"
+binary = "/home/phaedrus/.local/share/theodolite/bin/clang-tidy-check"
+version_probe = ["--version"]
+expect_version = "clang-tidy-check 1.0.0\nLLVM version 23.1.5"
+languages = ["cpp"]
+extensions = ["c", "h", "cpp", "cxx", "cc", "hpp", "hh", "hxx"]
+language_ids = { c = "c", h = "cpp", cpp = "cpp", cxx = "cpp", cc = "cpp", hpp = "cpp", hh = "cpp", hxx = "cpp" }
+stage_by_extension = { c = "frag", h = "frag", cpp = "frag", cxx = "frag", cc = "frag", hpp = "frag", hh = "frag", hxx = "frag" }
+authority = "cross-check"
+trigger = "on-sync"
+debounce_ms = 250
+timeout_ms = 60000
+max_input_bytes = 4194304
+max_output_bytes = 1048576
+max_diagnostics = 512
+root_markers = ["compile_commands.json", ".clang-tidy", "CMakeLists.txt", "meson.build", ".git"]
+command = ["/home/phaedrus/.local/share/theodolite/bin/clang-tidy-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }

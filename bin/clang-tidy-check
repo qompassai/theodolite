@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""clang-tidy-check 1.0.0 -- theodolite checker wrapper (glslang profile).
+
+Runs clang-tidy as Diver's clangtidy linter does
+(lua/linters/clangtidy.lua, source 'clang-tidy', check name as
+code): --quiet, -p <dir> from the discovered compilation
+database, NO -checks list and NO --config -- the project's own
+.clang-tidy is the only ruleset, exactly as in Diver (Diver ships
+no estate-wide clang-tidy ruleset, so neither does this wrapper).
+
+Database discovery follows Diver's search order: the file's
+directory itself, then build/, build-debug/, build-release/,
+cmake-build-*/, out/ under the nearest ancestor that carries a
+root marker (.clang-tidy, compile_commands.json, CMakeLists.txt,
+meson.build, .git) -- implemented as: walk up from {file_dir};
+at each ancestor check the ancestor itself then its build
+subdirectories for compile_commands.json. Scope law (the set's
+defining trap, and Diver's own premise): without a compilation
+database clang-tidy's output is noise, so no database -- or a
+database that does not list the target -- is a documented no-op,
+never a bare-header run.
+
+Severity map is Diver's: error / fatal error -> ERROR, warning
+-> WARN, note -> HINT; the bridge grammar carries ERROR/WARNING
+only, so notes (context lines attached to a warning) are not
+emitted as diagnostics of their own. clang-tidy exits 0 even
+with findings unless --warnings-as-errors; unexpected exits or
+unparseable runs fail loud.
+"""
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+
+VERSION = "clang-tidy-check 1.0.0"
+CLANG_TIDY = "/usr/bin/clang-tidy"
+
+LINE_RE = re.compile(r"^.+?:(\d+):(\d+): (error|fatal error|warning|note): (.*)$")
+BUILD_DIRS = ("build", "build-debug", "build-release", "out")
+
+
+def fail_loud(detail):
+    sys.stdout.write("clang-tidy-check: unparseable output: %s\n" % detail)
+    return 1
+
+
+def find_database(start_dir):
+    d = os.path.abspath(start_dir)
+    while True:
+        cands = [os.path.join(d, "compile_commands.json")]
+        for b in BUILD_DIRS:
+            cands.append(os.path.join(d, b, "compile_commands.json"))
+        for pat in sorted(glob.glob(os.path.join(d, "cmake-build-*",
+                                                 "compile_commands.json"))):
+            cands.append(pat)
+        for cand in cands:
+            if os.path.isfile(cand):
+                return cand
+        parent = os.path.dirname(d)
+        if parent == d:
+            return None
+        d = parent
+
+
+def db_lists_file(db_path, target_abs):
+    try:
+        with open(db_path, encoding="utf-8") as f:
+            entries = json.load(f)
+    except (OSError, ValueError):
+        return False
+    for e in entries:
+        fpath = e.get("file", "")
+        if not os.path.isabs(fpath):
+            fpath = os.path.join(e.get("directory", ""), fpath)
+        if os.path.abspath(fpath) == target_abs:
+            return True
+    return False
+
+
+def main(argv):
+    if argv and argv[0] == "--version":
+        out = subprocess.run([CLANG_TIDY, "--version"], capture_output=True,
+                             text=True).stdout.splitlines()
+        ver = next((l.strip() for l in out if "LLVM version" in l), "")
+        print(VERSION)
+        print(ver if ver else "clang-tidy unknown")
+        return 0
+
+    args = argv[1:] if argv and argv[0] == "--" else argv
+    try:
+        out_idx = args.index("-o") if "-o" in args else args.index("--output")
+        output_path = args[out_idx + 1]
+        dep_idx = args.index("--depfile")
+        depfile_path = args[dep_idx + 1]
+        target = args[-2]
+        file_dir = args[-1]
+    except (ValueError, IndexError):
+        return fail_loud("argv shape")
+
+    with open(depfile_path, "w", encoding="utf-8") as f:
+        f.write("%s: %s\n" % (output_path, target))
+    with open(output_path, "w", encoding="utf-8"):
+        pass
+
+    err = sys.stderr
+    err.write("stdin\n")
+
+    db = find_database(file_dir)
+    if db is None:
+        return 0  # out of scope by design (see header)
+    target_abs = os.path.abspath(target)
+    if not db_lists_file(db, target_abs):
+        return 0  # database does not cover this file: out of scope
+
+    proc = subprocess.run(
+        [CLANG_TIDY, "--quiet", "-p", os.path.dirname(db), target],
+        capture_output=True, text=True)
+    if proc.returncode != 0:
+        return fail_loud("clang-tidy exit %d: %s"
+                         % (proc.returncode, proc.stderr.strip()[:200]))
+
+    diags = []
+    for line in proc.stdout.splitlines():
+        m = LINE_RE.match(line.strip())
+        if not m:
+            continue
+        if m.group(3) == "note":
+            continue  # context line, not a diagnostic of its own
+        sev = "ERROR" if m.group(3) in ("error", "fatal error") else "WARNING"
+        diags.append((int(m.group(1)), int(m.group(2)), sev, m.group(4)))
+    diags.sort(key=lambda d: (d[0], d[1]))
+
+    n_err = 0
+    for line_no, col, sev, msg in diags:
+        if sev == "ERROR":
+            n_err += 1
+        err.write("%s: stdin:%d:%d: %s\n" % (sev, line_no, col, msg))
+    if n_err:
+        err.write("ERROR: %d compilation errors. No code generated.\n" % n_err)
+        sys.stdout.write("SPIR-V is not generated for failed compile or link\n")
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
