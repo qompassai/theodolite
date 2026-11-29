@@ -1328,3 +1328,38 @@ max_diagnostics = 512
 root_markers = [".markdownlint-cli2.jsonc", ".markdownlint-cli2.yaml", ".markdownlint.jsonc", ".markdownlint.yaml", ".git"]
 command = ["/home/phaedrus/.local/share/theodolite/bin/markdownlint-cli2-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Shell: ShellCheck as a cross-check checker (next-ten-
+# 20261129 set 2). Diver's standalone shell linter
+# (lua/linters/shellcheck.lua): --format=gcc -x -e SC1090,SC1091
+# -s bash; Diver's spec passes --severity twice (style, warning)
+# and ShellCheck honours the last (verified on primo
+# 2026-11-29), so the wrapper passes --severity=warning once.
+# bash-language-server owns .sh/.bash diagnostics; in Diver,
+# bash_ls also embeds ShellCheck -- theodolite's bash stanza
+# does not, so this checker is the bridge's only ShellCheck
+# channel (role note recorded in the wrapper header).
+# ShellCheck 0.11.0 is the official GitHub-release tarball in
+# ~/.local/share/theodolite/shellcheck/ (no Arch package
+# installed on primo; Diver's own install step uses the same
+# release table).
+[[checker]]
+id = "shellcheck-check"
+parser = "glslang-validator-1"
+binary = "/home/phaedrus/.local/share/theodolite/bin/shellcheck-check"
+version_probe = ["--version"]
+expect_version = "shellcheck-check 1.0.0\nversion: 0.11.0"
+languages = ["bash"]
+extensions = ["sh", "bash"]
+language_ids = { sh = "shellscript", bash = "shellscript" }
+stage_by_extension = { sh = "frag", bash = "frag" }
+authority = "cross-check"
+trigger = "on-sync"
+debounce_ms = 250
+timeout_ms = 15000
+max_input_bytes = 4194304
+max_output_bytes = 1048576
+max_diagnostics = 512
+root_markers = [".git"]
+command = ["/home/phaedrus/.local/share/theodolite/bin/shellcheck-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }

@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""shellcheck-check 1.0.0 -- theodolite checker wrapper (glslang profile).
+
+Runs ShellCheck as Diver's standalone shell linter does
+(lua/linters/shellcheck.lua, source 'shellcheck'): gcc format,
+-x (follow external sources), -e SC1090,SC1091, -s bash (the
+estate's bash assumption pinned explicitly). Diver's spec passes
+--severity twice (style, then warning); ShellCheck honours the
+last flag (verified on primo 2026-11-29: a style-level plant is
+reported under neither combination, a warning under both), so
+this wrapper passes the effective form, --severity=warning, once.
+
+Severity map is Diver's parser's: error -> ERROR, warning -> WARN,
+anything else -> INFO; the bridge grammar carries ERROR/WARNING
+only, so note-level findings (already filtered out by the
+--severity=warning floor) would map to WARNING. The SC code stays
+inside the message text, as in Diver (no code extraction).
+
+Role note: in Diver, bash_ls also embeds ShellCheck; theodolite's
+bash-language-server stanza does not, so this checker is the only
+ShellCheck channel on the bridge route. ShellCheck exit codes:
+0 clean, 1 findings, other = tool error (fails loud).
+"""
+import re
+import subprocess
+import sys
+
+VERSION = "shellcheck-check 1.0.0"
+SHELLCHECK = "/home/phaedrus/.local/share/theodolite/shellcheck/shellcheck-v0.11.0/shellcheck"
+
+LINE_RE = re.compile(r"^.+?:(\d+):(\d+): (error|warning|note|info|style): (.*)$")
+
+
+def fail_loud(detail):
+    sys.stdout.write("shellcheck-check: unparseable output: %s\n" % detail)
+    return 1
+
+
+def main(argv):
+    if argv and argv[0] == "--version":
+        out = subprocess.run([SHELLCHECK, "--version"], capture_output=True,
+                             text=True).stdout.splitlines()
+        ver = next((l.strip() for l in out if l.startswith("version:")), "")
+        print(VERSION)
+        print(ver if ver else "shellcheck unknown")
+        return 0
+
+    args = argv[1:] if argv and argv[0] == "--" else argv
+    try:
+        out_idx = args.index("-o") if "-o" in args else args.index("--output")
+        output_path = args[out_idx + 1]
+        dep_idx = args.index("--depfile")
+        depfile_path = args[dep_idx + 1]
+        target = args[-2]
+    except (ValueError, IndexError):
+        return fail_loud("argv shape")
+
+    with open(depfile_path, "w", encoding="utf-8") as f:
+        f.write("%s: %s\n" % (output_path, target))
+    with open(output_path, "w", encoding="utf-8"):
+        pass
+
+    proc = subprocess.run(
+        [SHELLCHECK, "--format=gcc", "--color=never", "--severity=warning",
+         "-x", "-e", "SC1090,SC1091", "-s", "bash", target],
+        capture_output=True, text=True)
+    if proc.returncode not in (0, 1):
+        return fail_loud("shellcheck exit %d: %s"
+                         % (proc.returncode, proc.stderr.strip()[:200]))
+
+    diags = []
+    for line in proc.stdout.splitlines():
+        m = LINE_RE.match(line.strip())
+        if m:
+            sev = "ERROR" if m.group(3) == "error" else "WARNING"
+            diags.append((int(m.group(1)), int(m.group(2)), sev, m.group(4)))
+    if proc.returncode == 1 and not diags:
+        return fail_loud("exit 1 with no parseable findings: %s"
+                         % proc.stdout[:200])
+    diags.sort(key=lambda d: (d[0], d[1]))
+
+    err = sys.stderr
+    err.write("stdin\n")
+    n_err = 0
+    for line_no, col, sev, msg in diags:
+        if sev == "ERROR":
+            n_err += 1
+        err.write("%s: stdin:%d:%d: %s\n" % (sev, line_no, col, msg))
+    if n_err:
+        err.write("ERROR: %d compilation errors. No code generated.\n" % n_err)
+        sys.stdout.write("SPIR-V is not generated for failed compile or link\n")
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

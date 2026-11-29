@@ -883,7 +883,8 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at set 9: +svelte-language-server server;
 /// and at set 10: +lemminx server;
 /// and at set 11: +ron-check checker;
-/// and at next-ten-20261129 set 1: +markdownlint-cli2-check checker.)
+/// and at next-ten-20261129 set 1: +markdownlint-cli2-check checker;
+/// and at next-ten-20261129 set 2: +shellcheck-check checker.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
@@ -905,6 +906,7 @@ fn deployed_bridge_toml_shape_loads() {
             "vnu-check",
             "ron-check",
             "markdownlint-cli2-check",
+            "shellcheck-check",
         ]
     );
     let gdshader = config
