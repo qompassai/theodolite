@@ -247,3 +247,61 @@ recorded in the addendum that follows this note.
   `pax/theodolite-next10-20261128` both a6e9354/fb9fbef → 26470a7.
   Read-back via `ls-remote`: remote main ==
   remote branch == local == `26470a7a44ddf0abf4cbe4e01a2355f52c8b2c9d`.
+
+## Next-ten-20261129 programme (2026-11-29) — diver-interplay commission
+
+**Commission:** Owner ruling 2026-11-29 07:40 PT — wire the ten sets
+of ~/workspace/theodolite-next-ten-20261129.md, each following the
+interplay of tooling Neovim/diver already uses for that
+language/tool; divergences judged improvements are NOT implemented
+— they go to ~/workspace/theodolite-next-ten-20261129/
+IMPROVEMENT-WALK.md and the conforming form is wired (or the set
+held). Branch `pax/theodolite-next-ten-20261129`, one commit per
+set, NO push. Phase 1 census: DIVER-INTERPLAY.md (same workspace
+dir) — diver live config ~/.config/nvim; verdicts: 6 CONFORMS,
+Markdown + Salesforce DIVERGE in part, GDScript DIVERGES outright.
+
+**Landed (8 checkers; deployed shape 43 servers / 19 checkers):**
+
+| Set | Checker | Gate (live bridge, planted control) | Commit |
+|-----|---------|-------------------------------------|--------|
+| 1 (checker half) | markdownlint-cli2-check 1.0.0 / cli2 0.24.2 | clean 0 -> planted MD012/MD009 3 -> restored 0 | 36cc747 |
+| 2 | shellcheck-check 1.0.0 / ShellCheck 0.11.0 | clean 0 -> planted SC2164 1 (warning) -> restored 0 | 6c76b8e |
+| 3 | staticcheck-check 1.0.0 / staticcheck 2026.2.2, Go 1.27.4 | clean 0 -> planted SA5009 1 -> restored 0 | 72c2dc6 |
+| 4 | biome-check 1.0.0 / Biome 2.6.8 | clean 0 -> planted noVar+noDoubleEquals 2 -> restored 0 | 69fa43b |
+| 5 | clang-tidy-check 1.0.0 / LLVM 23.1.5 (= clangd pin) | clean 0 -> planted owning-memory 2 -> no-db control 0 -> restored 0 | c556cea |
+| 7 | yamllint-check 1.0.0 / yamllint 1.38.0 | clean 0 -> planted colons 1 -> workflow file: yamllint 0 / actionlint 3 -> restored 0 | b4864bf |
+| 8 | ktlint-check 1.0.0 / ktlint 1.8.0 | clean 0 -> planted indent 1 (warning) -> restored 0 | 34751f6 |
+| 10 | buf-check 1.0.0 / buf 1.75.0 | clean 0 -> planted FIELD_LOWER_SNAKE_CASE 1 -> restored 0 | 61780f9 |
+
+Full `cargo test` at programme end: 10 suites / 144 tests, all
+green. Live config byte-identical to the fixture at every set
+commit. Gate driver: ~/.local/share/pax/theodolite-next-ten-20261129/gate.py.
+
+**Held for the walk (IMPROVEMENT-WALK.md):**
+- Set 1 server half (marksman): Diver has marksman_ls configured
+  but commented out of its enable list (W-1).
+- Set 6 (Salesforce Code Analyzer): Diver's only instantiation
+  is manual-only and unassigned to any filetype; the bridge admits
+  exactly one checker trigger (on-sync), so no conforming form
+  exists in bridge v1 (W-2).
+- Set 9 (GDScript): name collision — Diver's gdlint is
+  graydwarf/godot-gdscript-linter via headless Godot; the proposed
+  gdtoolkit gdlint is a different tool (W-3). gdtoolkit 4.5.0 was
+  installed into ~/.local/share/theodolite/gdtoolkit-venv during
+  evaluation and remains available if W-3 is ruled (a).
+
+**Traps pre-checked before wrapping (all named in the analysis):**
+staticcheck/Go pairing probed live (U1000 + SA5009 plants);
+clang-tidy scoped to compile_commands.json-listed files only,
+version matched to clangd 23.1.5; buf v2 config read by buf
+1.75.0, PACKAGE_DIRECTORY_MATCH behaviour observed and left to
+project config; markdownlint/yamllint estate rulesets NOT
+invented (Diver posture: project config or defaults; W-5);
+ktlint lint/reporter mode only (no -F); Biome bump = re-gate,
+schema skew 2.5.3/2.5.14/2.6.8 recorded (W-4).
+
+**Tool installs (user-local, no system packages):** ShellCheck
+0.11.0 official release tarball and @biomejs/biome 2.6.8 (npm)
+under ~/.local/share/theodolite/ (Diver's own install routes
+use the same sources); gdtoolkit 4.5.0 in a venv (held set).
