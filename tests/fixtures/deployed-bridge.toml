@@ -1398,3 +1398,44 @@ max_diagnostics = 512
 root_markers = ["go.mod", "go.work", ".git"]
 command = ["/home/phaedrus/.local/share/theodolite/bin/staticcheck-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- TypeScript/JavaScript: Biome CLI lint as a cross-check
+# checker (next-ten-20261129 set 4). Diver's biome linter
+# (lua/linters/biome.lua): lint --colors=off
+# --max-diagnostics=4096 --reporter=concise, glyph severities
+# (x/!/i -> ERROR/WARN/INFO; the bridge grammar carries
+# ERROR/WARNING, so ! and i land as WARNING). Diver's CLI
+# linter suppresses itself when a Biome LSP is attached;
+# theodolite runs no Biome LSP (typescript-language-server
+# owns TS/JS diagnostics, as tsgo does in Diver), so there is
+# nothing to de-dup against on this route. Config: Biome's own
+# discovery from the real file's directory (project biome.json,
+# else the estate XDG config) -- Diver carries its config
+# inline in biome_ls.lua / as the dotfiles file; the bridge
+# follows the discovery, it does not invent one. Known skew,
+# recorded: the XDG config declares schema 2.5.3, the pinned
+# CLI is 2.6.8 (npm @biomejs/biome in
+# ~/.local/share/theodolite/biome/, the svelte-ls precedent);
+# Biome lints on with INFO-level deserialize notices, which
+# the wrapper's line grammar filters out. Schema reconciliation
+# is IMPROVEMENT-WALK.md W-4.
+[[checker]]
+id = "biome-check"
+parser = "glslang-validator-1"
+binary = "/home/phaedrus/.local/share/theodolite/bin/biome-check"
+version_probe = ["--version"]
+expect_version = "biome-check 1.0.0\nVersion: 2.6.8"
+languages = ["typescript", "javascript"]
+extensions = ["ts", "tsx", "js", "jsx"]
+language_ids = { ts = "typescript", tsx = "typescriptreact", js = "javascript", jsx = "javascriptreact" }
+stage_by_extension = { ts = "frag", tsx = "frag", js = "frag", jsx = "frag" }
+authority = "cross-check"
+trigger = "on-sync"
+debounce_ms = 250
+timeout_ms = 15000
+max_input_bytes = 4194304
+max_output_bytes = 1048576
+max_diagnostics = 512
+root_markers = ["biome.json", "biome.jsonc", "package.json", ".git"]
+command = ["/home/phaedrus/.local/share/theodolite/bin/biome-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }

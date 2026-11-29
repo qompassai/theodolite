@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""biome-check 1.0.0 -- theodolite checker wrapper (glslang profile).
+
+Runs Biome CLI lint as Diver's biome linter does
+(lua/linters/biome.lua, source 'biome'): `lint --colors=off
+--max-diagnostics=4096 --reporter=concise <file>`, run from the
+real file's directory so Biome's own config discovery governs
+(a project biome.json/biome.jsonc if present, else the estate
+XDG config -- Diver carries its Biome config inline in the LSP
+file and as the dotfiles ~/.config/biome/biome.json; the bridge
+route follows the same discovery, it does not invent a config).
+
+Severity glyphs are Diver's parser's: 'x' -> ERROR, '!' -> WARN,
+'i' -> INFO; the bridge grammar carries ERROR/WARNING only, so
+'!' and 'i' both land as WARNING here. Diver's CLI linter
+suppresses itself when a Biome LSP client is attached (de-dup);
+theodolite has no Biome LSP (its TS semantics server is
+typescript-language-server, as tsgo is Diver's), so there is
+nothing to de-dup against on this route -- recorded, not hidden.
+
+Known skew, recorded: the estate XDG config declares schema
+2.5.3 while the pinned CLI is 2.6.8; Biome answers with INFO-level
+deserialize notices (filtered out by the line grammar below --
+they are not lint findings) and lints on. Reconciling the schema
+is a walk item, not something this wrapper papers over.
+
+Biome exit codes: 0 clean, 1 findings; anything else fails loud.
+"""
+import os
+import re
+import subprocess
+import sys
+
+VERSION = "biome-check 1.0.0"
+BIOME = "/home/phaedrus/.local/share/theodolite/biome/node_modules/.bin/biome"
+
+LINE_RE = re.compile(r"^(.) (\S+):(\d+):(\d+): (\S+): (.*)$")
+GLYPHS = {"×", "!", "i"}
+
+
+def fail_loud(detail):
+    sys.stdout.write("biome-check: unparseable output: %s\n" % detail)
+    return 1
+
+
+def main(argv):
+    if argv and argv[0] == "--version":
+        out = subprocess.run([BIOME, "--version"], capture_output=True,
+                             text=True).stdout.splitlines()
+        print(VERSION)
+        print(out[0].strip() if out else "biome unknown")
+        return 0
+
+    args = argv[1:] if argv and argv[0] == "--" else argv
+    try:
+        out_idx = args.index("-o") if "-o" in args else args.index("--output")
+        output_path = args[out_idx + 1]
+        dep_idx = args.index("--depfile")
+        depfile_path = args[dep_idx + 1]
+        target = args[-2]
+        file_dir = args[-1]
+    except (ValueError, IndexError):
+        return fail_loud("argv shape")
+
+    with open(depfile_path, "w", encoding="utf-8") as f:
+        f.write("%s: %s\n" % (output_path, target))
+    with open(output_path, "w", encoding="utf-8"):
+        pass
+
+    proc = subprocess.run(
+        [BIOME, "lint", "--colors=off", "--max-diagnostics=4096",
+         "--reporter=concise", target],
+        capture_output=True, text=True, cwd=file_dir)
+    if proc.returncode not in (0, 1):
+        return fail_loud("biome exit %d: %s"
+                         % (proc.returncode, proc.stderr.strip()[:200]))
+
+    base = os.path.basename(target)
+    diags = []
+    for line in (proc.stderr + proc.stdout).splitlines():
+        m = LINE_RE.match(line)
+        if not m or m.group(1) not in GLYPHS:
+            continue
+        if os.path.basename(m.group(2)) != base:
+            continue  # config-file deserialize notices are not findings
+        sev = "ERROR" if m.group(1) == "×" else "WARNING"
+        diags.append((int(m.group(3)), int(m.group(4)), sev,
+                      "%s %s" % (m.group(5), m.group(6))))
+    diags.sort(key=lambda d: (d[0], d[1]))
+
+    err = sys.stderr
+    err.write("stdin\n")
+    n_err = 0
+    for line_no, col, sev, msg in diags:
+        if sev == "ERROR":
+            n_err += 1
+        err.write("%s: stdin:%d:%d: %s\n" % (sev, line_no, col, msg))
+    if n_err:
+        err.write("ERROR: %d compilation errors. No code generated.\n" % n_err)
+        sys.stdout.write("SPIR-V is not generated for failed compile or link\n")
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

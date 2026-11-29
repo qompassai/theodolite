@@ -908,6 +908,7 @@ fn deployed_bridge_toml_shape_loads() {
             "markdownlint-cli2-check",
             "shellcheck-check",
             "staticcheck-check",
+            "biome-check",
         ]
     );
     let gdshader = config
