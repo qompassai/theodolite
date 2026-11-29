@@ -229,3 +229,21 @@ already listed them; only the rows were stale). Rows corrected
 With the record reconciled, the branch merges to main and pushes
 under the same 2026-11-29 ruling; the merge/push outcome is
 recorded in the addendum that follows this note.
+
+## Merge + push — 2026-11-29 (under the 06:38 PT ruling)
+
+- Reconciliation committed on the branch as **26470a7** (docs only:
+  this file, newly tracked in the repo at its root).
+- Remote main had not moved (a6e9354, an ancestor of the branch),
+  so the merge was a clean fast-forward — no rebase, no force:
+  main a6e9354 → 26470a7.
+- Verification on main: full `cargo test` green (10 suites,
+  144 tests, 0 failures). One transient failure on the first run —
+  `oversize_output_is_killed_at_the_cap` hit ETXTBSY ("Text file
+  busy") spawning its fixture binary mid-build; passed 3/3 in
+  isolation and in the clean full re-run. Census re-checked on
+  main: 43 servers / 11 checkers.
+- Pushed by plain SSH fast-forward (no force): `main` and
+  `pax/theodolite-next10-20261128` both a6e9354/fb9fbef → 26470a7.
+  Read-back via `ls-remote`: remote main ==
+  remote branch == local == `26470a7a44ddf0abf4cbe4e01a2355f52c8b2c9d`.
