@@ -2402,3 +2402,46 @@ language_ids = { scala = "scala" }
 readiness = "first-response"
 diagnostics_owner = true
 env = { PATH = "/usr/lib/jvm/java-21-openjdk/bin:/usr/local/bin:/usr/bin:/bin", JAVA_HOME = "/usr/lib/jvm/java-21-openjdk", COURSIER_MODE = "offline" }
+
+# --- Just: just-lsp 0.12.0 (terror/just-lsp, MIT; upstream
+# release 0.12.0 asset
+# just-lsp-0.12.0-x86_64-unknown-linux-gnu.tar.gz, sha256
+# b751b9c86f11cb37949e600ff5ec69b7e995b61499c5002259ed58b6ab6e386d
+# -- verified against the upstream SHA256SUMS at install;
+# installed binary
+# ~/.local/share/theodolite/just-lsp/just-lsp, sha256
+# 9eb55a3fc4f7a2bb622521013c55a86145babbb1302767867b951ca74be2c245,
+# installed 2026-11-30). Plain stdio, no wrapper: the binary
+# answers --version itself ("just-lsp 0.12.0", its full
+# verbatim output) and serves bare. Diver interplay:
+# ~/.config/nvim/lsp/just_ls.lua cmd = { 'just-lsp' },
+# filetypes = { 'just' } -- mirrored exactly. ROUTING
+# (measured at determination): the bridge routes strictly by
+# Path::extension() -- a bare justfile / Justfile / .justfile
+# cannot route (the Make/CMake bare-name gap); this stanza
+# claims ONLY the *.just module-file surface, extension
+# "just", language id "just". Maintenance pre-check PASS
+# (2026-11-30: terror/just-lsp actively maintained, pushed
+# 2026-11-27, release 0.12.0 2026-11-24, linux tarball +
+# SHA256SUMS per release), so the Starlark runner-up
+# fallback is NOT triggered. Measured (raw LSP, 2026-11-30):
+# diagnostics publish on open; a clean estate justfile
+# (meister, scratch copy) publishes an empty set (0), so no
+# no_publish_means_empty_ms opt-in is needed (contrast ols);
+# a planted unknown variable publishes code
+# "undefined-identifier" ("Variable `X` not found"); a
+# malformed recipe header (missing colon) publishes code
+# "syntax-error" ("Syntax error near ..."). No checker owns
+# .just, so this server is diagnostics_owner. Readiness
+# immediate: publishes land on open without a build step.
+[[server]]
+id = "just-lsp"
+binary = "/home/phaedrus/.local/share/theodolite/just-lsp/just-lsp"
+version_probe = ["--version"]
+expect_version = "just-lsp 0.12.0"
+languages = ["just"]
+extensions = ["just"]
+language_ids = { just = "just" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }

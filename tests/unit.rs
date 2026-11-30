@@ -904,12 +904,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next-languages-20261129 set 8: +postgres-language-server server;
 /// and at next-languages-20261129 set 9: +asm-lsp server;
 /// and at next-languages-20261129 set 6: +jdtls server;
-/// and at next-languages-20261129 set 4: +metals server.)
+/// and at next-languages-20261129 set 4: +metals server;
+/// and at next-languages-20261129 set 10: +just-lsp server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 53);
+    assert_eq!(config.servers.len(), 54);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1020,6 +1021,17 @@ fn deployed_bridge_toml_shape_loads() {
     assert!(metals.diagnostics_owner);
     assert_eq!(metals.extensions, ["scala"]);
     assert_eq!(metals.expect_version, "metals 1.6.9");
+    // Set 10 (next-languages-20261129): just-lsp owns .just
+    // diagnostics (undefined-identifier + syntax-error classes,
+    // measured at the gate). Routing is by extension only, so
+    // a bare justfile/Justfile cannot route (the Make/CMake
+    // bare-name gap) and is deliberately not claimed.
+    let justls = config
+        .server_by_id("just-lsp")
+        .expect("just-lsp stanza present");
+    assert!(justls.diagnostics_owner);
+    assert_eq!(justls.extensions, ["just"]);
+    assert_eq!(justls.expect_version, "just-lsp 0.12.0");
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---
