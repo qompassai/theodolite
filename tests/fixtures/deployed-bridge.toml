@@ -1959,3 +1959,55 @@ readiness = "immediate"
 diagnostics_owner = true
 no_publish_means_empty_ms = 5000
 env = { PATH = "/home/phaedrus/.local/share/theodolite/odin/dist:/usr/local/bin:/usr/bin:/bin" }
+
+# --- LaTeX: texlab 5.26.0 (latex-lsp/texlab, MIT; upstream
+# release v5.26.0 asset texlab-x86_64-linux.tar.gz, tarball
+# sha256 8697bd5e479d4584b14b7eed5c320c80ec4e1d91ebefbb6801e6bf38e9971300;
+# installed binary ~/.local/share/theodolite/texlab/texlab,
+# sha256 17544b8880b9869f7147777435541c481ef25ddbc6114118ef7f357f6ca7bc71,
+# installed 2026-11-30; primo's Arch package texlab 5.26.0-1
+# at /usr/bin/texlab reports the identical version string --
+# the estate copy is the route of record). Plain stdio, no
+# wrapper: the binary answers --version itself ("texlab
+# 5.26.0", its full verbatim output) and serves via the `run`
+# subcommand. Diver interplay: ~/.config/nvim/lsp/texlab_ls.lua
+# cmd = { 'texlab', 'run' } -- mirrored exactly by args below;
+# filetypes = { 'bib', 'plaintex', 'tex' }. DIVERGENCE
+# (recorded): the bridge claims ONLY the tex extension --
+# a standalone clean .bib carries a texlab hint (code 12
+# "Unused entry") whenever no open document cites it, so no
+# clean standalone bib baseline exists to gate (raw-LSP
+# evidence 2026-11-30); bib is NOT claimed. Diver also
+# carries a large texlab settings table (latexmk build args,
+# chktex onOpenAndSave with the estate chktexrc, diagnostics
+# pattern filters); the bridge stanza carries no settings --
+# texlab's native diagnostics publish both gated classes
+# with server defaults, and no bridge checker owns .tex, so
+# this server is diagnostics_owner. Language id 'latex' for
+# tex (texlab's own id; the extension is the routing key).
+# Readiness immediate: diagnostics publish on open without a
+# build or a TeX toolchain run (gate-measured 2026-11-30;
+# primo has chktex/latexmk/pdflatex/tectonic installed, but
+# none is invoked for the gated classes). Measured
+# behaviours (raw-LSP, same date): texlab analyses the whole
+# project graph -- opening one file publishes diagnostics
+# for sibling files in the workspace too; the gated classes
+# are code 3 "Mismatched environment" (an unclosed
+# environment surfaces as a mismatch against the enclosing
+# \end) and code 10 "Undefined reference". NOT flagged by
+# this route (not gated, not claimed): anything that only a
+# real compile run surfaces (undefined control sequences
+# from missing packages, overfull boxes, LaTeX warnings) --
+# that signal belongs to a build, not this server.
+[[server]]
+id = "texlab"
+binary = "/home/phaedrus/.local/share/theodolite/texlab/texlab"
+args = ["run"]
+version_probe = ["--version"]
+expect_version = "texlab 5.26.0"
+languages = ["latex"]
+extensions = ["tex"]
+language_ids = { tex = "latex" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
