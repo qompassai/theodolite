@@ -1831,3 +1831,47 @@ max_diagnostics = 512
 root_markers = ["firebase.json", ".git"]
 command = ["/home/phaedrus/.local/share/theodolite/bin/firestore-rules-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- systemd units: systemd-lsp 0.2.1 (JFryy/systemd-lsp release
+# v2026.11.02, Rust, MIT; GitHub release binary
+# systemd-lsp-x86_64-unknown-linux-gnu, sha256
+# 883af26dcdd17653ebc1f9b00668069e3503f85893dc49142b525294dbfa2d9e,
+# installed into ~/.local/share/theodolite/systemd-ls/ on
+# 2026-11-29; the same release is primo's Arch package
+# systemd-lsp 2026.11.02-1 at /usr/bin/systemd-lsp). Diver
+# interplay: ~/.config/nvim/lsp/systemd_ls.lua's @source is
+# JFryy/systemd-lsp and its BufEnter autocmd launches
+# `systemd-lsp` bare with filetype 'systemd'; the file's returned
+# config table instead names cmd `systemd-language-server` --
+# DIVERGENCE (recorded): no binary or upstream repo of that name
+# exists (the psacawa project of that name is Python/GPL-3.0;
+# the determination's "Malix-Labs" attribution resolves to no
+# upstream repo), so the bridge follows the autocmd's actual
+# launch binary, JFryy/systemd-lsp. Plain stdio, no wrapper:
+# the binary answers --version itself ("systemd-lsp 0.2.1") and
+# serves LSP when spawned bare without a TTY. Language id
+# 'systemd' for every claimed extension, per the server's own
+# Neovim integration docs (filetypes = { "systemd" }).
+# Extension claim is the core unit set only (service, timer,
+# socket, target, path, mount, automount); diver's wider
+# autocmd family (slice, scope, device, swap and the Quadlet
+# container/volume/network/kube/pod/build/image extensions) is
+# NOT claimed, and nssswitch-adjacent files are excluded, per
+# the set determination. Readiness immediate: diagnostics
+# publish on open without a quiescence wait (gate-measured
+# 2026-11-29). Sole claimant for these extensions; owns its
+# diagnostics. Measured limit: the server does NOT flag a
+# nonexistent ExecStart path (CLI + bridge gate evidence,
+# 2026-11-29); its publishing classes are unknown directives,
+# invalid directive values, and section/structure errors.
+[[server]]
+id = "systemd-lsp"
+binary = "/home/phaedrus/.local/share/theodolite/systemd-ls/systemd-lsp"
+version_probe = ["--version"]
+expect_version = "systemd-lsp 0.2.1"
+languages = ["systemd"]
+extensions = ["service", "timer", "socket", "target", "path", "mount", "automount"]
+language_ids = { service = "systemd", timer = "systemd", socket = "systemd", target = "systemd", path = "systemd", mount = "systemd", automount = "systemd" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }

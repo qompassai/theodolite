@@ -895,12 +895,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// (2026-11-29): +gdlint-check, +sf-code-analyzer-check,
 /// +firestore-rules-check checkers -- the local-only
 /// tooling-ten landings synced from the live config
-/// (44 servers / 22 checkers).)
+/// (44 servers / 22 checkers);
+/// and at next-languages-20261129 set 3: +systemd-lsp server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 44);
+    assert_eq!(config.servers.len(), 45);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
