@@ -903,12 +903,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next-languages-20261129 set 1: +powershell-editor-services server;
 /// and at next-languages-20261129 set 8: +postgres-language-server server;
 /// and at next-languages-20261129 set 9: +asm-lsp server;
-/// and at next-languages-20261129 set 6: +jdtls server.)
+/// and at next-languages-20261129 set 6: +jdtls server;
+/// and at next-languages-20261129 set 4: +metals server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 52);
+    assert_eq!(config.servers.len(), 53);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1005,6 +1006,20 @@ fn deployed_bridge_toml_shape_loads() {
         jdtls.expect_version,
         "JDT Language Server (Standard) 1.62.0-SNAPSHOT"
     );
+
+    // Set 4 (next-languages-20261129): metals owns .scala
+    // diagnostics (compile class, gated on a scala-cli build
+    // marker; see stanza header). The pin is the stable
+    // identity line of the server's own --version output,
+    // extracted by the wrapper at probe time -- the full
+    // output is multi-line and unstable offline. The route
+    // is offline-by-construction (COURSIER_MODE=offline in
+    // the stanza env and the wrapper; pre-check proven under
+    // bwrap --unshare-net, see stanza header).
+    let metals = config.server_by_id("metals").expect("metals stanza present");
+    assert!(metals.diagnostics_owner);
+    assert_eq!(metals.extensions, ["scala"]);
+    assert_eq!(metals.expect_version, "metals 1.6.9");
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---

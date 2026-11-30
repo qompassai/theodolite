@@ -1,0 +1,65 @@
+#!/bin/sh
+# Theodolite bridge wrapper for Metals 1.6.9
+# (Scala Center / VirtusLab, Apache-2.0; coursier bootstrap
+# org.scalameta:metals_2.13:1.6.9 on 2026-11-30, installed at
+# ~/.local/share/theodolite/metals/metals, bootstrap launcher
+# sha256 09724c8905880f2a05a0320e900629c527d2b99c
+# 03134dbfd7ef80ff5d54369d).
+#
+# PROBE: the server's own --version output is multi-line and
+# unstable (it opens with a "Checking available versions on
+# https://repo1.maven.org/..." line, lists supported Scala
+# versions, and OFFLINE logs a ConnectException stack trace
+# before falling back to the release list -- rc=0 in both
+# postures, measured 2026-11-30). Its one stable identity
+# line is "metals 1.6.9". The wrapper therefore answers the
+# probe by running the real server's --version and extracting
+# exactly that line from the server's own output at probe
+# time (PowerShellEditorServices manifest precedent; the pin
+# is derived from the installed server, never hard-coded
+# here beyond the extraction pattern).
+#
+# JDK: Metals 1.6.9 requires JDK 17+; the wrapper pins the
+# estate JDK 21 (/usr/lib/jvm/java-21-openjdk, openjdk
+# 21.0.13.1 -- the Apex route's JDK of record; measured
+# serving + compiling on it, raw LSP 2026-11-30). JDK 25 is
+# NOT used: nothing in this server requires it (contrast
+# jdtls 1.62, whose bundles require JavaSE-25).
+#
+# OFFLINE LAW: the wrapper exports COURSIER_MODE=offline so
+# neither the coursier bootstrap launcher nor Metals' own
+# coursier fetches (build-server / compiler resolution) can
+# touch the network at probe or serve time; everything
+# resolves from the pre-warmed coursier cache
+# (~/.cache/coursier, 311 MB at gate time, warmed 2026-11-30
+# with the Scala 3.3.6 toolchain + scala-cli BSP 1.19.0).
+# Offline serving was PROVEN before this stanza landed:
+# bwrap --unshare-net (network namespace removed entirely),
+# clean file = 0, planted type error published, fresh-file
+# trigger published, zero "Downloading" lines in the offline
+# metals.log (pre-check record in IMPLEMENTATION.md set 4).
+#
+# CORRECTION (2026-11-30, rule 13; SCALA-DIAGNOSIS.md in
+# theodolite-next-languages-20261129): the paragraph above
+# is struck as a claim about the BRIDGE route. The offline
+# proof was raw-LSP and stands only as that. Through the
+# bridge the route is SESSION-DEPENDENT, measured
+# 2026-11-30 across four bridge sessions: two passed the
+# full cured protocol on the live config (planted and
+# fresh-file type errors published, source bloop, pin
+# exact); two published NOTHING for either positive
+# control for the whole session. In a failing session the
+# BSP trace proves scala-cli delivered both diagnostics
+# to Metals and Metals did not forward them -- a
+# Metals-side file-to-build-target association /
+# report-forwarding failure for files first touched while
+# the session's build import is degraded. The claimed
+# through-bridge gate was never retained as evidence.
+export JAVA_HOME=/usr/lib/jvm/java-21-openjdk
+export PATH="$JAVA_HOME/bin:/usr/local/bin:/usr/bin:/bin"
+export COURSIER_MODE=offline
+if [ "$1" = "--version" ]; then
+  /home/phaedrus/.local/share/theodolite/metals/metals --version 2>/dev/null | grep -E '^metals [0-9]+\.[0-9]+\.[0-9]+' | head -n 1
+  exit 0
+fi
+exec /home/phaedrus/.local/share/theodolite/metals/metals "$@"

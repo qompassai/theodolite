@@ -2272,3 +2272,133 @@ language_ids = { java = "java" }
 readiness = "first-response"
 diagnostics_owner = true
 env = { PATH = "/usr/local/bin:/usr/bin:/bin", JAVA_HOME = "/usr/lib/jvm/java-25-openjdk" }
+
+# --- Scala: Metals (metals) 1.6.9 (Scala Center / VirtusLab,
+# Apache-2.0; coursier bootstrap org.scalameta:metals_2.13:
+# 1.6.9, installed at ~/.local/share/theodolite/metals/
+# metals, bootstrap launcher sha256
+# 09724c8905880f2a05a0320e900629c527d2b99c03134dbfd7
+# ef80ff5d54369d) via wrapper bin/metals-lsp (md5
+# f56f52904cc88bb48482ae43bd473231). Diver interplay:
+# ~/.config/nvim/lsp/metals_ls.lua (in Diver: lsp/metals.lua)
+# cmd = { 'metals' }, filetypes { 'scala' } -- mirrored: the
+# bridge wrapper execs the estate-pinned bootstrapped server
+# of the same name/version class (diver's PATH metals is the
+# Arch package 1.5.2; the bridge pins 1.6.9, the latest
+# stable on Maven Central at install).
+# OFFLINE PRE-CHECK (the set's hard gate, PASSED 2026-11-30
+# before this stanza was written): Metals' first run touches
+# Maven Central via coursier, so the route's posture is
+# offline-by-construction -- the wrapper and this stanza's
+# env both set COURSIER_MODE=offline, and serving resolves
+# only from the pre-warmed coursier cache (~/.cache/
+# coursier, 311 MB at gate time; warmed with the Scala
+# 3.3.6 toolchain, scala-cli BSP 1.19.0, and the server's
+# own dependency graph). Proof: the server was launched
+# under bwrap --unshare-net (network namespace removed
+# entirely; a curl to repo1.maven.org inside the namespace
+# failed) on a fresh scratch scala-cli project (no .metals/
+# or .scala-build/ carried over) -- clean file published 0,
+# planted type error published 1, fresh-file trigger
+# published 1, and the offline metals.log contains zero
+# "Downloading" lines. Full evidence in IMPLEMENTATION.md
+# set 4.
+# JDK (measured): Metals 1.6.9 requires JDK 17+; the
+# wrapper pins the estate JDK 21 (/usr/lib/jvm/
+# java-21-openjdk, openjdk 21.0.13.1, the Apex route's JDK
+# of record) and serving + compiling were measured on it.
+# JDK 25 is NOT required by this server (contrast jdtls
+# 1.62's JavaSE-25 bundle floor, set 6).
+# PROBE PIN: the server's --version output is multi-line
+# and unstable (opens with a Maven Central version-check
+# line, lists supported Scala versions, and offline logs a
+# ConnectException stack trace before falling back to the
+# release list; rc=0 in both postures). Its one stable
+# identity line is "metals 1.6.9"; the wrapper answers the
+# probe by running the real --version and extracting
+# exactly that line at probe time (PowerShellEditorServices
+# manifest precedent). expect_version is that line.
+# BUILD REQUIREMENT (measured): semantic (compile)
+# diagnostics require a build definition Metals can import.
+# The gated shape is a scala-cli project: a project.scala
+# carrying "//> using scala 3.3.6" beside the sources
+# (Metals connects to the scala-cli BSP server; primo's
+# /usr/bin/scala-cli, BSP v1.19.0 as resolved). A buildless
+# standalone .scala file gets presentation-compiler
+# services only and publishes NO compile diagnostics
+# (warm-run log: "no build target found for ... Main.scala")
+# -- so the gate's scratch workspace carries the build
+# marker, and this requirement is part of the claim.
+# Extensions claimed: [scala] ONLY. .sbt build definitions
+# and .sc scala-cli/mill scripts are NOT claimed (not
+# gated); sbt itself is not installed on primo (diver's
+# metals settings name an sbtScript that does not exist
+# here), so sbt-project import is unproven on this route
+# and not claimed.
+# MEASURED BEHAVIOUR: compilation runs on SAVE against the
+# saved (on-disk) content -- a didChange + didSave whose
+# text was never written to disk published nothing in
+# 180 s (raw LSP), while the same change written to disk
+# and saved published its diagnostic in ~1.5 s. Published
+# diagnostics carry source "bloop" (the BSP compile
+# report), e.g. Found:    ("not an int" : String) /
+# Required: Int for a String->Int assignment plant.
+# GATE (cured protocol, LIVE bridge + LIVE config, under
+# the offline posture -- bwrap --unshare-net -- 2026-11-30):
+# baseline (clean template-shape file in the gated
+# scala-cli scratch project) 0; syntax plant on the
+# already-open file 1 -- "illegal start of simple
+# expression", source scalameta (the parse class publishes
+# on change, no save needed); clean control 0; restored 0;
+# fresh-file triggers 1 + 1 (type plants, source bloop:
+# Found: (42 : Int) / Required: String, and Found:
+# ("not an int" : String) / Required: Int). Pin readback
+# via session_status: actual == expected == "metals 1.6.9",
+# alive.
+# CORRECTION (2026-11-30, rule 13; SCALA-DIAGNOSIS.md):
+# the GATE paragraph above is superseded in part. The
+# through-bridge result is SESSION-DEPENDENT: measured
+# 2026-11-30, two of four bridge sessions passed the full
+# cured protocol on this live config (the two-shape pass
+# above is one healthy shape), and two -- the
+# FINAL-VERDICTS re-gate and an import-first C1 re-gate --
+# published NOTHING for either positive control for the
+# whole session. BSP trace evidence from a failing
+# session: scala-cli delivered both diagnostics to
+# Metals; Metals, holding the files as "no build target",
+# did not forward them. The offline pre-check above was
+# raw-LSP and stands only as that. Verdict of record:
+# LANDED-DEGRADED (intermittent) -- see FINAL-VERDICTS.md
+# set 4 and SCALA-DIAGNOSIS.md.
+# BRIDGE LIMIT (named, ols set-5 precedent): a TYPE plant
+# on an already-open file reads 0 through the bridge
+# (240 s settled poll) -- the bridge sends didSave only on
+# didOpen, and Metals compiles on save, so the save-driven
+# compile wave for a content-changed already-open file is
+# not delivered. Raw LSP proves Metals itself publishes
+# the same plant in ~1.5 s when a save follows the change
+# with the content on disk, and the bridge delivers it on
+# every first-touch read (fresh-file controls above). A
+# bridge-side follow-up candidate (didSave after
+# didChange), not fixed in this set. Also noted: Metals
+# issues window/showMessageRequest, which the bridge
+# records as an undeclared-method protocol violation; it
+# does not affect the gated diagnostics.
+# READINESS: first-response (never a fixed sleep) -- JVM
+# start + build import land on first response. Measured
+# first-diagnostic latency (raw LSP, primo, 2026-11-30,
+# warm cache): initialize ~0.3-2 s; clean project's empty
+# publish ~2.5 s after open; planted publish ~1.5 s after
+# save. No checker owns .scala, so this server is
+# diagnostics_owner.
+[[server]]
+id = "metals"
+binary = "/home/phaedrus/.local/share/theodolite/bin/metals-lsp"
+version_probe = ["--version"]
+expect_version = "metals 1.6.9"
+languages = ["scala"]
+extensions = ["scala"]
+language_ids = { scala = "scala" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/usr/lib/jvm/java-21-openjdk/bin:/usr/local/bin:/usr/bin:/bin", JAVA_HOME = "/usr/lib/jvm/java-21-openjdk", COURSIER_MODE = "offline" }
