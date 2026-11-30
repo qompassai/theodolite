@@ -905,12 +905,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next-languages-20261129 set 9: +asm-lsp server;
 /// and at next-languages-20261129 set 6: +jdtls server;
 /// and at next-languages-20261129 set 4: +metals server;
-/// and at next-languages-20261129 set 10: +just-lsp server.)
+/// and at next-languages-20261129 set 10: +just-lsp server;
+/// and at next-languages-20261130 set 11: +dart-lsp server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 54);
+    assert_eq!(config.servers.len(), 55);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1032,6 +1033,22 @@ fn deployed_bridge_toml_shape_loads() {
     assert!(justls.diagnostics_owner);
     assert_eq!(justls.extensions, ["just"]);
     assert_eq!(justls.expect_version, "just-lsp 0.12.0");
+    // Set 11 (next-languages-20261130, post-programme):
+    // dart-lsp owns .dart diagnostics (invalid_assignment
+    // class, measured at the gate). The pin is the SDK
+    // binary's full verbatim `dart --version` line. An
+    // unopened clean file publishes nothing under this
+    // server, so the stanza carries the
+    // no_publish_means_empty_ms opt-in (see stanza header).
+    let dartls = config
+        .server_by_id("dart-lsp")
+        .expect("dart-lsp stanza present");
+    assert!(dartls.diagnostics_owner);
+    assert_eq!(dartls.extensions, ["dart"]);
+    assert_eq!(
+        dartls.expect_version,
+        "Dart SDK version: 3.14.1 (stable) (Tue Nov 17 00:01:24 2026 -0800) on \"linux_x64\""
+    );
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---

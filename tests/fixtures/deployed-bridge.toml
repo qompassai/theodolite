@@ -2445,3 +2445,66 @@ language_ids = { just = "just" }
 readiness = "immediate"
 diagnostics_owner = true
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+# --- Dart: Dart SDK language server 3.14.1 (dart-lang/sdk,
+# BSD-3-Clause; upstream stable release 3.14.1, 2026-11-17;
+# official dart-archive zip dartsdk-linux-x64-release.zip,
+# sha256
+# 759bed01e0aeb50e1a0b0a19474ba5c80c6087ce1d37b3214e475c81a44430e8
+# -- verified against the upstream-published .sha256sum at
+# install; installed SDK at ~/.local/share/theodolite/dart-sdk/,
+# bin/dart sha256
+# 59c3c5f8426a98aaa13e3c3892909d381b0235be9b5cb13d8914e5fc5f0df203,
+# installed 2026-11-30). ADOPTED as the tooling shadow of the
+# Flutter/Dart second stack (adaptation-plan Decision 1, RULED
+# 2026-11-30, overruling the plan's NO recommendation).
+# DETERMINATION: the Dart SDK's own language server is the
+# only Dart language server of standing -- it is the server
+# Dart-Code/VS Code drives, maintained by the Dart team inside
+# dart-lang/sdk (pkg/analysis_server); LSP is its DEFAULT
+# protocol (measured: `dart language-server --help` prints
+# "--protocol [lsp] (default)"). The system package
+# dart-sdk-dev (3.15.0-27.0.dev, /usr/bin/dart) was NOT used:
+# dev channel + pacman-controlled, it would move the pin
+# silently; the estate route pins the stable archive build.
+# LAUNCH: binary is the SDK's dart VM; args carry the
+# language-server subcommand with the protocol named
+# explicitly. Diver interplay: lsp/dart_ls.lua cmd =
+# { 'dart', 'language-server', '--protocol=lsp' }, filetypes
+# { 'dart' }, root_markers { 'pubspec.yaml' } -- mirrored.
+# Diver's init_options/settings are editor-UX tuning
+# (closingLabels, outline, flutterOutline, showTodos) and
+# onlyAnalyzeProjectsWithOpenFiles is an editor memory
+# posture; none are carried -- the server runs its defaults.
+# PROBE PIN: `dart --version` prints the full line
+# "Dart SDK version: 3.14.1 (stable) (Tue Nov 17 00:01:24
+# 2026 -0800) on \"linux_x64\"" -- expect_version is that
+# line verbatim (trimmed), per the bridge probe contract.
+# Measured (raw LSP, 2026-11-30): serverInfo name "Dart SDK
+# LSP Analysis Server", version "3.14.1"; a planted type
+# error in a minimal package publishes exactly 1, code
+# "invalid_assignment" ("A value of type 'String' can't be
+# assigned to a variable of type 'int'."); an unopened clean
+# file publishes NOTHING in a 75 s window (the server
+# publishes for opened files and for files carrying
+# diagnostics; a never-opened clean file has no publish), so
+# no_publish_means_empty_ms is set (ols precedent) -- the
+# gate's planted control publishing in the same session is
+# what keeps that opt-in honest. Analysis roots are
+# pubspec.yaml packages (diver's root marker agrees); a
+# .dart file outside any package is not claimed. No checker
+# owns .dart, so this server is diagnostics_owner.
+# Readiness immediate: publishes land after initial analysis
+# without a build step.
+[[server]]
+id = "dart-lsp"
+binary = "/home/phaedrus/.local/share/theodolite/dart-sdk/bin/dart"
+args = ["language-server", "--protocol=lsp"]
+version_probe = ["--version"]
+expect_version = "Dart SDK version: 3.14.1 (stable) (Tue Nov 17 00:01:24 2026 -0800) on \"linux_x64\""
+languages = ["dart"]
+extensions = ["dart"]
+language_ids = { dart = "dart" }
+readiness = "immediate"
+diagnostics_owner = true
+no_publish_means_empty_ms = 5000
+env = { PATH = "/home/phaedrus/.local/share/theodolite/dart-sdk/bin:/usr/local/bin:/usr/bin:/bin" }
