@@ -1409,12 +1409,18 @@ env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 # ~/.local/share/theodolite/shellcheck/ (no Arch package
 # installed on primo; Diver's own install step uses the same
 # release table).
+# W-7 (Owner ruling 2026-11-29, adapted form): SC2250
+# (require-variable-braces) is estate-required -- wrapper 1.1.0
+# widens the run to --severity=style with the check enabled and
+# publishes SC2250 at ERROR; all other sub-warning findings stay
+# suppressed (see the wrapper header). Companion fixer:
+# bin/shellcheck-braces-fix.
 [[checker]]
 id = "shellcheck-check"
 parser = "glslang-validator-1"
 binary = "/home/phaedrus/.local/share/theodolite/bin/shellcheck-check"
 version_probe = ["--version"]
-expect_version = "shellcheck-check 1.0.0\nversion: 0.11.0"
+expect_version = "shellcheck-check 1.1.0\nversion: 0.11.0"
 languages = ["bash"]
 extensions = ["sh", "bash"]
 language_ids = { sh = "shellscript", bash = "shellscript" }
@@ -1648,4 +1654,180 @@ max_output_bytes = 1048576
 max_diagnostics = 512
 root_markers = ["buf.yaml", "buf.work.yaml", ".git"]
 command = ["/home/phaedrus/.local/share/theodolite/bin/buf-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- GDScript: gdtoolkit gdlint as a cross-check checker
+# (next-ten-20261129 set 9, landed 2026-11-29 under the
+# IMPROVEMENT-WALK.md W-3 ruling, option (a)). DIVERGENCE on
+# its face: Diver's registered gdlint is
+# graydwarf/godot-gdscript-linter run through a headless
+# Godot executable (.gdlint.cfg); this checker wraps
+# gdtoolkit's gdlint (Scony/godot-gdscript-toolkit) -- same
+# command name, different tool, different config file
+# (gdlintrc, not .gdlint.cfg), different runtime (standalone
+# Python CLI, not a headless Godot scene). The Owner took the
+# divergence with eyes open (W-3): the bridge is a headless
+# checker host, and gdtoolkit is already the estate's
+# GDScript tool on Diver's formatter side (gdformat), so the
+# divergence is tool-channel, not tool-family. Lint only --
+# gdformat has no channel in the bridge. Rules channel: the
+# project's own gdlintrc / .gdlintrc, which gdtoolkit
+# discovers walking up from the wrapper's cwd (the real
+# file's directory); no estate ruleset is invented.
+# Severity: gdtoolkit labels every problem "Error:", so
+# findings land as ERROR. Pin: gdtoolkit 4.5.0 in
+# ~/.local/share/theodolite/gdtoolkit-venv. Grammar law:
+# gdtoolkit's lark grammar is version-sensitive and the
+# estate's titles target Godot 4.7 (project.godot
+# config/features "4.7"); the pin was probed 2026-11-29 --
+# 40 real .gd files sampled across desperado,
+# desperado-midnight and crescendo parsed with 0 failures,
+# and synthetic probes covered typed Dictionary (Godot 4.4)
+# and @abstract (Godot 4.5). A Godot bump is a re-probe and
+# a re-gate of this checker. The gdscript server (the Godot
+# editor's own LSP) owns .gd diagnostics.
+[[checker]]
+id = "gdlint-check"
+parser = "glslang-validator-1"
+binary = "/home/phaedrus/.local/share/theodolite/bin/gdlint-check"
+version_probe = ["--version"]
+expect_version = "gdlint-check 1.0.0\ngdlint 4.5.0"
+languages = ["gdscript"]
+extensions = ["gd"]
+language_ids = { gd = "gdscript" }
+stage_by_extension = { gd = "frag" }
+authority = "cross-check"
+trigger = "on-sync"
+debounce_ms = 250
+timeout_ms = 15000
+max_input_bytes = 4194304
+max_output_bytes = 1048576
+max_diagnostics = 512
+root_markers = ["project.godot", ".git"]
+command = ["/home/phaedrus/.local/share/theodolite/bin/gdlint-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+# --- Salesforce Code Analyzer v5 (sf CLI plugin code-analyzer
+# 5.16.0, /usr/bin/sf) via wrapper, glslang profile. Added by
+# Owner ruling 2026-11-29 (improvement walk W-2, option (b)):
+# this set follows the sf-code-analyzer SKILL's CLI precedent
+# by that ruling, diverging from Diver's editor interplay
+# (flow-only, manual-only; code_analyzer_run is never auto-run
+# there) -- the ruling overrules the walk's (a) recommendation
+# to align with Diver. Wired engines, one invocation, repeated
+# -r: pmd:Recommended (PMD static rules), sfge (the DFA graph
+# engine -- in 5.16.0 data-flow analysis is a separate engine
+# from pmd and all seven of its rules are DevPreview-tagged,
+# so no :Recommended set exists and the bare engine name is
+# the selector), eslint:Recommended (LWC/JS),
+# retire-js:Recommended (known-vulnerability scan),
+# flow:Recommended (lightning-flow-scanner). The plugin's
+# cpd/regex/uibundle/apexguru engines are not wired; the
+# ruling names the five above. Severity: the factory 1-5 map
+# (<=2 ERROR, 3 WARN, 4 INFO, 5 HINT) folded onto the
+# profile's two severities -- analyzer 1-2 print as ERROR,
+# 3-5 as WARNING -- with the analyzer severity and the
+# engine-qualified code [<engine>:<rule>] recorded in every
+# message. Exit codes 0/2 are both success.
+# DFA latency: sfge builds a workspace call graph per
+# invocation (no daemon in the one-shot shape). Warm targeted
+# runs on the gate fixture measured 4-10 s per file with all
+# five engines; timeout_ms = 120000 is the bridge config cap
+# and the Diver factory's own timeout, and the claim is every
+# wired engine on every claimed filetype inside it. A
+# workspace whose graph build exceeds the bound surfaces as
+# a bridge timeout error, never a silent zero; the bridge's
+# content-addressed cache keeps unchanged files from
+# re-running. Schema pin: the wrapper parses only the
+# `-f <file>.json` output of plugin 5.16.0 (`--json` does not
+# exist on `sf code-analyzer run` in this version); the
+# version probe prints the plugin version beside the
+# wrapper's own, so a plugin bump fails loud instead of
+# misparsing, and engine failures (sf reports them as
+# violations whose rule ends in EngineError) fail the run
+# loud rather than surfacing as diagnostics. The wrapper
+# runs sf with TMPDIR on disk-backed scratch under
+# ~/.cache/theodolite/: primo's /tmp is a small tmpfs that
+# fills, and on ENOSPC the JVM engines fail to instantiate
+# (observed 2026-11-29 as sev-1 engine-error violations, or
+# a silent exit 1 when the results file itself lands on the
+# full tmpfs). Root law: nearest ancestor of the file's
+# directory carrying code-analyzer.yml, code-analyzer.yaml,
+# or sfdx-project.json (.git alone does not make a root);
+# no such ancestor = documented no-op. Scope: the xml claim
+# is narrowed by the wrapper to *.flow-meta.xml (any other
+# XML no-ops); .resource static-resource bodies are not
+# routed and are outside the claim. Like every checker here
+# the tool reads the on-disk file, not the bridge's buffer
+# bytes. apex-language-server owns Apex diagnostics.
+[[checker]]
+id = "sf-code-analyzer-check"
+parser = "glslang-validator-1"
+binary = "/home/phaedrus/.local/share/theodolite/bin/sf-code-analyzer-check"
+version_probe = ["--version"]
+expect_version = "sf-code-analyzer-check 1.0.0\n5.16.0"
+languages = ["apex", "javascript", "xml"]
+extensions = ["cls", "trigger", "js", "xml"]
+language_ids = { cls = "apex", trigger = "apex", js = "javascript", xml = "xml" }
+stage_by_extension = { cls = "frag", trigger = "frag", js = "frag", xml = "frag" }
+authority = "cross-check"
+trigger = "on-sync"
+debounce_ms = 250
+timeout_ms = 120000
+max_input_bytes = 4194304
+max_output_bytes = 1048576
+max_diagnostics = 512
+root_markers = ["code-analyzer.yml", "code-analyzer.yaml", "sfdx-project.json"]
+command = ["/home/phaedrus/.local/share/theodolite/bin/sf-code-analyzer-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Firestore security rules: the emulator compiler as a
+# cross-check checker (Firebase tooling adoption set,
+# DETERMINATION.md 2026-11-29 S4 item 3). No Firestore rules
+# language server exists anywhere (any vendor, any editor),
+# so rules correctness is a compiler gate and this is it.
+# Route (probed on primo 2026-11-29, firebase-tools 15.37.0 /
+# cloud-firestore-emulator 1.22.0): the deploy dry-run route
+# needs an authenticated project (a headless checker cannot
+# hold an Owner login), and the CLI's emulator load silently
+# accepts even garbage rules at startup -- so the wrapper
+# starts the emulator jar directly (the jar the vendored CLI
+# downloads to ~/.cache/firebase/emulators/; the CLI's own
+# hub binds shared fixed ports and a second concurrent
+# instance fails) and PUTs the file to the emulator's
+# :securityRules validation endpoint -- the same endpoint
+# firebase-tools' own hot reload uses -- mapping the
+# returned issues to diagnostics. PROJECT CONTEXT CONTRACT:
+# none -- rules v2 files are self-contained (no imports),
+# so no firebase.json, .firebaserc or project directory is
+# read or required; root_markers only give the bridge a
+# project root. Severity: the emulator compiler's own words
+# -- parse-class failures (garbage, unclosed brace, bad
+# rules_version) are ERROR; name-resolution failures
+# (undefined variable, unknown function) are WARNING, more
+# lenient than the production deploy compiler; the wrapper
+# does not invent a promotion (the gdlint precedent).
+# Pin: cloud-firestore-emulator 1.22.0; a firebase-tools
+# bump that moves the jar version is a re-probe and a
+# re-gate of this checker, never a silent pin change. No
+# server owns .rules diagnostics; this checker is
+# cross-check authority, reachable by explicit id.
+[[checker]]
+id = "firestore-rules-check"
+parser = "glslang-validator-1"
+binary = "/home/phaedrus/.local/share/theodolite/bin/firestore-rules-check"
+version_probe = ["--version"]
+expect_version = "firestore-rules-check 1.0.0\ncloud-firestore-emulator 1.22.0"
+languages = ["firestore-rules"]
+extensions = ["rules"]
+language_ids = { rules = "firestore-rules" }
+stage_by_extension = { rules = "frag" }
+authority = "cross-check"
+trigger = "on-sync"
+debounce_ms = 250
+timeout_ms = 60000
+max_input_bytes = 4194304
+max_output_bytes = 1048576
+max_diagnostics = 512
+root_markers = ["firebase.json", ".git"]
+command = ["/home/phaedrus/.local/share/theodolite/bin/firestore-rules-check", "-V", "--target-env", "vulkan1.3", "--error-column", "--stdin", "-S", "{stage}", "-I{file_dir}", "-I{project_root}", "--depfile", "{depfile}", "-o", "{output}", "{path}", "{file_dir}"]
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }

@@ -890,7 +890,12 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// +buf-check checkers. Sets 6 (Salesforce) and 9 (GDScript) held
 /// for the improvement walk -- see EXECUTION-20261129 note;
 /// and at improvement-walk W-1 (Owner ruling 2026-11-29):
-/// +marksman server, diagnostics_owner = false.)
+/// +marksman server, diagnostics_owner = false;
+/// and at next-languages-20261129 fixture re-pin
+/// (2026-11-29): +gdlint-check, +sf-code-analyzer-check,
+/// +firestore-rules-check checkers -- the local-only
+/// tooling-ten landings synced from the live config
+/// (44 servers / 22 checkers).)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
@@ -919,6 +924,9 @@ fn deployed_bridge_toml_shape_loads() {
             "yamllint-check",
             "ktlint-check",
             "buf-check",
+            "gdlint-check",
+            "sf-code-analyzer-check",
+            "firestore-rules-check",
         ]
     );
     let gdshader = config
