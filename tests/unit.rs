@@ -901,12 +901,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next-languages-20261129 set 5: +ols server;
 /// and at next-languages-20261129 set 7: +texlab server;
 /// and at next-languages-20261129 set 1: +powershell-editor-services server;
-/// and at next-languages-20261129 set 8: +postgres-language-server server.)
+/// and at next-languages-20261129 set 8: +postgres-language-server server;
+/// and at next-languages-20261129 set 9: +asm-lsp server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 50);
+    assert_eq!(config.servers.len(), 51);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -979,6 +980,17 @@ fn deployed_bridge_toml_shape_loads() {
     assert!(pgls.diagnostics_owner);
     assert_eq!(pgls.extensions, ["sql"]);
     assert_eq!(pgls.expect_version, "Version: 0.28.2");
+    // Set 9 (next-languages-20261129): asm-lsp owns .s/.S
+    // diagnostics for the x86-64 GAS class only; the .asm
+    // extension (no clean NASM baseline under the GAS default
+    // config) and other instruction sets are deliberately not
+    // claimed.
+    let asmls = config
+        .server_by_id("asm-lsp")
+        .expect("asm-lsp stanza present");
+    assert!(asmls.diagnostics_owner);
+    assert_eq!(asmls.extensions, ["s", "S"]);
+    assert_eq!(asmls.expect_version, "0.10.1");
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---

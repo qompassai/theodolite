@@ -2123,3 +2123,85 @@ language_ids = { sql = "sql" }
 readiness = "immediate"
 diagnostics_owner = true
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Assembly: asm-lsp 0.10.1 (bergercookie/asm-lsp, MIT;
+# upstream release v0.10.1 asset
+# asm-lsp-x86_64-unknown-linux-gnu.tar.gz, tarball sha256
+# 2a2f386c10348e365df484d5c66d084813e7dbf8ab4e9eb7a7cc0bb0acf2f8f8
+# -- matches the digest published on the GitHub release;
+# installed binary ~/.local/share/theodolite/asm-lsp/asm-lsp,
+# sha256 3dbcd39c4e233d3cc6cdd2ead7f5f1a3d21bfa11cf55ac5622a2680a1356d823,
+# installed 2026-11-30). Diver interplay:
+# ~/.config/nvim/lsp/asm_ls.lua cmd = { 'asm-lsp' },
+# filetypes = { 'asm', 'vmasm' }, root markers .asm-lsp.toml /
+# .git. The bridge claims ONLY the s/S extensions (see the
+# .asm limit below); the extension is the routing key and the
+# language id is "asm" for both (the server's own VSCode
+# filetypes list is asm/s/S).
+# WRAPPER (bin/asm-lsp, repo + live, md5-identical): the stock
+# server has three protocol shapes the bridge cannot use,
+# measured raw-LSP + against the v0.10.1 source 2026-11-30 --
+# (1) it advertises diagnosticProvider but its
+# textDocument/diagnostic handler discards the request id and
+# answers only by publishing, never with an RPC response, so a
+# bridge pull would hang to the 120 s request timeout and fail
+# the call; (2) diagnostics publish on didSave only (75 s of
+# silence after a bare didOpen, raw probe), but it advertises
+# textDocumentSync as the bare number 2, so the bridge reads
+# no save support and never sends didSave; (3) a rangeless
+# full-text didChange (the bridge's sync shape) is fatal: its
+# incremental handler requires a range on every change and
+# the process exits rc=1 ("Bad edit info, failed to edit
+# tree - Error: Invalid edit range"). The wrapper proxy
+# (awk-lsp precedent) cures exactly these: it strips
+# diagnosticProvider from the initialize response and rewrites
+# textDocumentSync to {openClose, change = 2, save = true} so
+# the bridge's didSave-on-open drives the server's own
+# save-publish path, and it re-sends every didChange as one
+# full-document ranged change. Any argv execs the real binary
+# untouched, so the probe below measures the real server.
+# PROBE PIN: "0.10.1" -- the full verbatim output of
+# `asm-lsp version` (the binary has no --version; that flag
+# exits rc=2 with a usage error). Not a chosen semver: the
+# subcommand prints the version number only, and that string
+# is the whole output.
+# CONFIG (binding): the stanza env sets XDG_CONFIG_HOME to
+# ~/.local/share/theodolite/asm-lsp-xdg, whose
+# asm-lsp/.asm-lsp.toml pins the estate default
+# (assembler = "gas", instruction_set = "x86/x86-64",
+# compiler = "gcc", diagnostics/default_diagnostics = true;
+# diagnostics are compiler-generated: the server invokes gcc
+# to assemble the file and parses its errors). Without the
+# shadow, bridge sessions would read the user's global
+# ~/.config/asm-lsp/.asm-lsp.toml, whose [[project]]
+# path = "arm-project" exists in almost no workspace --
+# asm-lsp exits rc=1 at startup wherever it is absent
+# (showMessage "Failed to canonicalize project path
+# .../arm-project", raw-probe measured). Editor sessions keep
+# the user's own config; only bridge sessions are shadowed.
+# Gated classes (GAS, x86-64): GNU-as errors surfaced from the
+# compile, e.g. "Error: no such instruction: ..." and
+# "error: invalid register name" (diagnostics carry message +
+# range only; severity/source/code are null in the server's
+# publish -- measured). Clean files publish an empty set on
+# save, so no no_publish_means_empty_ms opt-in is needed.
+# NOT claimed (measured, not gated): the .asm extension --
+# under the GAS default config a clean NASM file publishes 9
+# parser diagnostics ("error: invalid instruction mnemonic
+# 'section'" et al.), so no clean .asm baseline exists on this
+# route; NASM would need a per-project .asm-lsp.toml the
+# bridge does not supply. ARM/RISC-V/other instruction sets
+# and the Go/MASM dialects are likewise not gated -- only
+# x86-64 GAS is claimed. No bridge checker owns .s/.S, so
+# this server is diagnostics_owner.
+[[server]]
+id = "asm-lsp"
+binary = "/home/phaedrus/.local/share/theodolite/bin/asm-lsp"
+version_probe = ["version"]
+expect_version = "0.10.1"
+languages = ["assembly"]
+extensions = ["s", "S"]
+language_ids = { s = "asm", S = "asm" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin", XDG_CONFIG_HOME = "/home/phaedrus/.local/share/theodolite/asm-lsp-xdg" }

@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""asm-lsp -- theodolite wrapper for asm-lsp 0.10.1.
+
+Why this wrapper exists (measured 2026-11-30, next-languages
+set 9): bergercookie/asm-lsp 0.10.1 (MIT; upstream release
+v0.10.1 asset asm-lsp-x86_64-unknown-linux-gnu.tar.gz, tarball
+sha256 2a2f386c10348e365df484d5c66d084813e7dbf8ab4e9eb7a7cc0bb0acf2f8f8
+-- matches the digest published on the GitHub release;
+installed binary ~/.local/share/theodolite/asm-lsp/asm-lsp,
+sha256 3dbcd39c4e233d3cc6cdd2ead7f5f1a3d21bfa11cf55ac5622a2680a1356d823)
+has three protocol shapes the theodolite bridge cannot use
+as-is, each verified against the v0.10.1 source and by raw-LSP
+probes on primo:
+
+1. PULL WITHOUT RESPONSE. The server advertises
+   `diagnosticProvider`, but its textDocument/diagnostic
+   handler discards the request id and answers only by
+   publishing diagnostics (handle.rs, DocumentDiagnosticRequest
+   arm: `let (_id, params) = ...`). It never sends an RPC
+   response, so the bridge's pull (session.rs pull_diagnostics)
+   would hang to the 120 s request timeout and fail the whole
+   diagnostics call.
+2. NO SAVE ADVERTISEMENT, SAVE-TRIGGERED PUBLISH. Diagnostics
+   are published on textDocument/didSave (and on the pull
+   above) -- never on didOpen (raw probe: 75 s of silence after
+   didOpen). But the server advertises textDocumentSync as the
+   bare number 2, so the bridge's save_include_text() reads no
+   save support and never sends didSave.
+3. RANGLESS didChange IS FATAL. The server advertises
+   incremental sync (kind 2) and its didChange handler requires
+   every content change to carry a range
+   (lsp.rs text_doc_change_to_ts_edit: `change.range.ok_or(...)
+   "Invalid edit range"`); a rangeless change returns Err from
+   the main loop and the process exits rc=1 (raw probe:
+   "Error: Bad edit info, failed to edit tree - Error: Invalid
+   edit range"). The bridge sends full-text rangeless changes
+   by design (session.rs sync_file), so the first edit to an
+   already-open file would kill the session.
+
+This proxy is the narrow cure (awk-lsp precedent): it forwards
+every message in both directions and touches exactly three
+things --
+  a. the initialize RESPONSE's capabilities: diagnosticProvider
+     is removed (the bridge then never pulls; the push channel
+     owns the signal) and textDocumentSync is rewritten from
+     the bare `2` to {openClose: true, change: 2, save: true},
+     so the bridge sends didSave after didOpen and the server
+     publishes through its own save path;
+  b. textDocument/didChange notifications: the changes are
+     applied to the wrapper's tracked copy of the document and
+     re-sent as ONE full-document ranged change (range covering
+     the whole previous text), which the server's incremental
+     handler accepts;
+  c. nothing else. Hover/completion/definition and every other
+     message pass through byte-for-byte in content (frames are
+     re-serialized only when (a) or (b) rewrote them).
+
+Any argv (e.g. the bridge's version probe, `version`) execs
+the real binary with that argv untouched, so the probe output
+is the real server's own ("0.10.1", its full verbatim output).
+Serving is the no-argv path.
+
+Config: the stanza's env sets XDG_CONFIG_HOME to
+~/.local/share/theodolite/asm-lsp-xdg, whose asm-lsp/.asm-lsp.toml
+pins the GAS / x86-64 default (assembler = "gas",
+instruction_set = "x86/x86-64", diagnostics on). This matters:
+the user's own global config ~/.config/asm-lsp/.asm-lsp.toml
+declares a [[project]] path "arm-project" that exists in almost
+no workspace, and asm-lsp exits rc=1 on startup wherever it is
+absent (raw probe: showMessage "Failed to canonicalize project
+path .../arm-project", then exit). The estate XDG dir shadows
+it for bridge sessions only; the user's editor sessions keep
+their own config.
+"""
+import json
+import os
+import subprocess
+import sys
+import threading
+
+REAL = "/home/phaedrus/.local/share/theodolite/asm-lsp/asm-lsp"
+
+
+def read_frame(stream):
+    headers = {}
+    while True:
+        line = stream.readline()
+        if not line:
+            return None
+        line = line.strip()
+        if not line:
+            break
+        if b":" in line:
+            key, value = line.split(b":", 1)
+            headers[key.strip().lower()] = value.strip()
+    length = int(headers.get(b"content-length", "0"))
+    if length <= 0:
+        return None
+    body = b""
+    while len(body) < length:
+        chunk = stream.read(length - len(body))
+        if not chunk:
+            return None
+        body += chunk
+    return body
+
+
+def write_frame(stream, body):
+    stream.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+    stream.flush()
+
+
+def utf16_len(text):
+    return len(text.encode("utf-16-le")) // 2
+
+
+def end_position(text):
+    lines = text.split("\n")
+    return {"line": len(lines) - 1, "character": utf16_len(lines[-1])}
+
+
+def offset_at(text, line_no, char_utf16):
+    """Python string index for an LSP (UTF-16) position."""
+    lines = text.split("\n")
+    if line_no >= len(lines):
+        return len(text)
+    index = sum(len(line) + 1 for line in lines[:line_no])
+    used = 0
+    for ch in lines[line_no]:
+        if used >= char_utf16:
+            break
+        index += 1
+        used += 2 if ord(ch) > 0xFFFF else 1
+    return index
+
+
+def apply_change(text, change):
+    rng = change.get("range")
+    if rng is None:
+        return change.get("text", "")
+    start = offset_at(text, rng["start"]["line"], rng["start"]["character"])
+    end = offset_at(text, rng["end"]["line"], rng["end"]["character"])
+    return text[:start] + change.get("text", "") + text[end:]
+
+
+def main():
+    if len(sys.argv) > 1:
+        os.execv(REAL, [REAL] + sys.argv[1:])
+    proc = subprocess.Popen([REAL], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    docs = {}
+    state = {"init_id": None}
+    out_lock = threading.Lock()
+
+    def to_server():
+        while True:
+            body = read_frame(sys.stdin.buffer)
+            if body is None:
+                break
+            try:
+                msg = json.loads(body)
+            except Exception:
+                msg = None
+            if isinstance(msg, dict):
+                method = msg.get("method")
+                if method == "initialize" and "id" in msg:
+                    state["init_id"] = msg["id"]
+                elif method == "textDocument/didOpen":
+                    td = msg.get("params", {}).get("textDocument", {})
+                    if "uri" in td:
+                        docs[td["uri"]] = td.get("text", "")
+                elif method == "textDocument/didClose":
+                    td = msg.get("params", {}).get("textDocument", {})
+                    docs.pop(td.get("uri"), None)
+                elif method == "textDocument/didChange":
+                    params = msg.get("params", {})
+                    uri = params.get("textDocument", {}).get("uri")
+                    if uri in docs:
+                        old = docs[uri]
+                        new = old
+                        for change in params.get("contentChanges", []):
+                            new = apply_change(new, change)
+                        params["contentChanges"] = [{
+                            "range": {"start": {"line": 0, "character": 0},
+                                      "end": end_position(old)},
+                            "rangeLength": utf16_len(old),
+                            "text": new,
+                        }]
+                        docs[uri] = new
+                        body = json.dumps(msg).encode()
+            try:
+                proc.stdin.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+                proc.stdin.flush()
+            except BrokenPipeError:
+                break
+        try:
+            proc.stdin.close()
+        except Exception:
+            pass
+
+    def to_client():
+        while True:
+            body = read_frame(proc.stdout)
+            if body is None:
+                break
+            if state["init_id"] is not None:
+                try:
+                    msg = json.loads(body)
+                except Exception:
+                    msg = None
+                if (isinstance(msg, dict) and msg.get("id") == state["init_id"]
+                        and isinstance(msg.get("result"), dict)):
+                    caps = msg["result"].get("capabilities")
+                    if isinstance(caps, dict):
+                        caps.pop("diagnosticProvider", None)
+                        caps["textDocumentSync"] = {
+                            "openClose": True, "change": 2, "save": True,
+                        }
+                        body = json.dumps(msg).encode()
+                    state["init_id"] = None
+            with out_lock:
+                try:
+                    write_frame(sys.stdout.buffer, body)
+                except BrokenPipeError:
+                    break
+        try:
+            sys.stdout.buffer.close()
+        except Exception:
+            pass
+
+    t_server = threading.Thread(target=to_server, daemon=True)
+    t_client = threading.Thread(target=to_client, daemon=True)
+    t_server.start()
+    t_client.start()
+    rc = proc.wait()
+    t_client.join(timeout=5)
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())
