@@ -897,12 +897,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// tooling-ten landings synced from the live config
 /// (44 servers / 22 checkers);
 /// and at next-languages-20261129 set 3: +systemd-lsp server;
-/// and at next-languages-20261129 set 2: +fish-language-server server.)
+/// and at next-languages-20261129 set 2: +fish-language-server server;
+/// and at next-languages-20261129 set 5: +ols server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 46);
+    assert_eq!(config.servers.len(), 47);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,

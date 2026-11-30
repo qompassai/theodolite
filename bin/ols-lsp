@@ -1,0 +1,13 @@
+#!/bin/sh
+# Theodolite bridge wrapper for ols dev-2026-11
+# (DanielGavin/ols, MIT; release binary installed into
+# ~/.local/share/theodolite/ols/ on 2026-11-29). ols has no
+# --version exit path -- every invocation starts the server
+# (its startup log announces "Starting Odin Language Server
+# dev-2026-11") -- so the wrapper answers the probe with the
+# pinned release identity, the string the server itself
+# announces (renpy-lsp precedent). NOTE: /usr/bin/ols on primo
+# is a different program (Edinburgh Speech Tools, festival
+# package); this wrapper never touches it.
+if [ "$1" = "--version" ]; then echo "ols dev-2026-11"; exit 0; fi
+exec /home/phaedrus/.local/share/theodolite/ols/ols

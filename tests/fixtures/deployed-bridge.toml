@@ -1906,3 +1906,56 @@ language_ids = { fish = "fish" }
 readiness = "immediate"
 diagnostics_owner = true
 env = { PATH = "/home/phaedrus/.local/bin:/usr/local/bin:/usr/bin:/bin" }
+
+# --- Odin: ols dev-2026-11 (DanielGavin/ols, MIT; upstream
+# release asset ols-x86_64-unknown-linux-gnu.zip, sha256
+# 7503771000baeba08590461ce81141654fb83a6161344e381dae7a8e9336d7d2,
+# installed into ~/.local/share/theodolite/ols/ on 2026-11-29)
+# via probe wrapper. ols has no --version exit path -- every
+# invocation starts the server -- so the wrapper answers the
+# probe with the pinned release identity, the build string the
+# server itself announces in its startup log ("Starting Odin
+# Language Server dev-2026-11"); the pin of record is the
+# wrapper's full probe output "ols dev-2026-11" (renpy-lsp
+# precedent). WARNING: /usr/bin/ols on primo is a different
+# program entirely (Edinburgh Speech Tools Library, festival
+# package) -- the stanza must never point at it. Diver
+# interplay: diver's catalog carries no Odin file (no
+# odin_ls.lua exists) -- this stanza is the only estate route;
+# the absence is recorded, there is no diver shape to mirror.
+# The estate's Odin code is idle-hands (freestanding wasm32,
+# no imports). RUNTIME DEPENDENCY (measured 2026-11-29): ols
+# shells out to the `odin` compiler for its checker -- without
+# `odin` on PATH only parser (syntax) diagnostics publish and
+# type errors are silently absent. The matching compiler
+# (odin-lang/Odin dev-2026-11, odin-linux-amd64 tarball sha256
+# 65c9f6e97d6f8a30930e151f270ce5aeaa98fe8b2ba49fe067394e2af04f7618)
+# is installed at ~/.local/share/theodolite/odin/dist/ and put
+# on this stanza's env PATH. Second measured behaviour: the
+# checker runs on SAVE (didSave), not on open -- raw-LSP probe
+# evidence in the programme record. Readiness: immediate
+# (gate record). Third measured behaviour (gate lane
+# 2026-11-30, raw-LSP): for an always-clean file ols
+# publishes NOTHING -- no empty publish -- though it does
+# publish an empty set to clear a file that previously had
+# diagnostics. Without the opt-in below, a clean read parks
+# for the full ready deadline and errors; the opt-in is
+# earned, not hollow (the shader-ls failure shape), because
+# the planted controls publish through this route in the
+# same gate record: syntax class on open/save, type class
+# (2 diagnostics) on save. Fourth measured behaviour: a
+# syntax error in the package masks type errors (the
+# compiler aborts at parse), so the two planted classes
+# were gated in separate sub-steps.
+[[server]]
+id = "ols"
+binary = "/home/phaedrus/.local/share/theodolite/bin/ols-lsp"
+version_probe = ["--version"]
+expect_version = "ols dev-2026-11"
+languages = ["odin"]
+extensions = ["odin"]
+language_ids = { odin = "odin" }
+readiness = "immediate"
+diagnostics_owner = true
+no_publish_means_empty_ms = 5000
+env = { PATH = "/home/phaedrus/.local/share/theodolite/odin/dist:/usr/local/bin:/usr/bin:/bin" }
