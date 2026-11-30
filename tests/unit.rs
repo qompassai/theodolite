@@ -899,12 +899,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next-languages-20261129 set 3: +systemd-lsp server;
 /// and at next-languages-20261129 set 2: +fish-language-server server;
 /// and at next-languages-20261129 set 5: +ols server;
-/// and at next-languages-20261129 set 7: +texlab server.)
+/// and at next-languages-20261129 set 7: +texlab server;
+/// and at next-languages-20261129 set 1: +powershell-editor-services server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 48);
+    assert_eq!(config.servers.len(), 49);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -957,6 +958,16 @@ fn deployed_bridge_toml_shape_loads() {
     assert!(texlab.diagnostics_owner);
     assert_eq!(texlab.extensions, ["tex"]);
     assert_eq!(texlab.expect_version, "texlab 5.26.0");
+    // Set 1 (next-languages-20261129): PowerShellEditorServices
+    // owns .ps1/.psm1/.psd1 diagnostics (parser + PSScriptAnalyzer
+    // classes); undefined command/variable reads publish nothing
+    // under this server and are deliberately not claimed.
+    let pses = config
+        .server_by_id("powershell-editor-services")
+        .expect("powershell-editor-services stanza present");
+    assert!(pses.diagnostics_owner);
+    assert_eq!(pses.extensions, ["ps1", "psm1", "psd1"]);
+    assert_eq!(pses.expect_version, "PowerShellEditorServices 4.7.0");
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---

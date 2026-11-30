@@ -1,0 +1,28 @@
+#!/bin/sh
+# Theodolite bridge wrapper for PowerShellEditorServices 4.7.0
+# (Microsoft PowerShell/PowerShellEditorServices, MIT; upstream
+# release v4.7.0 asset PowerShellEditorServices.zip, sha256
+# 5084f0326cc88539e9d880b08f6c52ce5be4672bb8ecee8921e35f8895a6b9d7,
+# installed into ~/.local/share/theodolite/powershell-editor-services/
+# on 2026-11-30). Diver's catalog carries NO PowerShell file --
+# the server of choice comes from upstream. PSES has no
+# --version exit path: it serves only as a pwsh session via the
+# bundled Start-EditorServices.ps1. The wrapper answers the
+# probe by reading the bundled module manifest
+# (PowerShellEditorServices.psd1, ModuleVersion -- read via
+# Test-ModuleManifest: Import-PowerShellDataFile refuses this
+# manifest, whose RootModule is a dynamic if expression) with pwsh
+# itself and printing "PowerShellEditorServices <version>" --
+# the pinned release identity, derived from the installed
+# manifest at probe time (ols/renpy-lsp precedent). Runtime:
+# /usr/bin/pwsh, PowerShell 7.6.9 (Arch package, probed
+# 2026-11-30). Per-session LogPath/SessionDetailsPath go to a
+# mktemp dir under /tmp (stdio sessions must not share them).
+BUNDLE=/home/phaedrus/.local/share/theodolite/powershell-editor-services
+if [ "$1" = "--version" ]; then
+  v=$(/usr/bin/pwsh -NoLogo -NoProfile -NonInteractive -Command "(Test-ModuleManifest '$BUNDLE/PowerShellEditorServices/PowerShellEditorServices.psd1').Version.ToString()")
+  echo "PowerShellEditorServices $v"
+  exit 0
+fi
+sess=$(mktemp -d /tmp/theodolite-pses.XXXXXX)
+exec /usr/bin/pwsh -NoLogo -NoProfile -NonInteractive -File "$BUNDLE/PowerShellEditorServices/Start-EditorServices.ps1" -BundledModulesPath "$BUNDLE" -LogPath "$sess/logs" -SessionDetailsPath "$sess/session.json" -HostName theodolite -HostProfileId theodolite -HostVersion 1.0.0 -Stdio -LogLevel Information -LanguageServiceOnly

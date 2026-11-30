@@ -2011,3 +2011,61 @@ language_ids = { tex = "latex" }
 readiness = "immediate"
 diagnostics_owner = true
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- PowerShell: PowerShellEditorServices 4.7.0 (Microsoft
+# PowerShell/PowerShellEditorServices, MIT; upstream release
+# v4.7.0 asset PowerShellEditorServices.zip, sha256
+# 5084f0326cc88539e9d880b08f6c52ce5be4672bb8ecee8921e35f8895a6b9d7,
+# installed at ~/.local/share/theodolite/powershell-editor-services/
+# on 2026-11-30). Diver's catalog carries NO PowerShell file --
+# the server of choice comes from upstream. RUNTIME: pwsh is a
+# bridge dependency for this route; /usr/bin/pwsh on primo is
+# PowerShell 7.6.9 (Arch package, probed verbatim 2026-11-30:
+# "PowerShell 7.6.9"). PSES serves only as a stdio pwsh session
+# via the bundled Start-EditorServices.ps1, so the stanza's
+# binary is the wrapper bin/powershell-lsp (repo + live,
+# md5-identical), which execs pwsh -File Start-EditorServices.ps1
+# -Stdio -LanguageServiceOnly with per-session mktemp
+# LogPath/SessionDetailsPath. PROBE PIN: PSES has no --version
+# exit path and its initialize serverInfo names pwsh, not
+# PSES -- the wrapper answers --version by reading the bundled
+# module manifest's ModuleVersion with pwsh's
+# Test-ModuleManifest (Import-PowerShellDataFile refuses this
+# manifest: its RootModule is a dynamic if expression) and
+# printing "PowerShellEditorServices 4.7.0", the full verbatim
+# probe output (ols/renpy-lsp precedent). ANALYZER:
+# initialization_options enables PSScriptAnalyzer
+# (powershell.scriptAnalysis.enable) -- measured raw-LSP
+# 2026-11-30: PSES honours that key in initializationOptions;
+# the bridge sends no didChangeConfiguration and PSES never
+# requests workspace/configuration under the bridge's declared
+# capabilities, so this is the only settings route. Gated
+# classes: parser errors (source "PowerShell", e.g. "Missing
+# ')' in function parameter list.") and PSScriptAnalyzer
+# diagnostics (source "PSScriptAnalyzer", e.g. code
+# PSUseDeclaredVarsMoreThanAssignments for an assigned-but-
+# unused variable). NOT flagged by this route (measured
+# raw-LSP, not claimed): an undefined command invocation or a
+# read of an undefined variable publishes NOTHING, with or
+# without the analyzer -- no default PSSA rule covers either,
+# so the determination's undefined-variable/command control
+# expectation does not hold for this server; parse and
+# analyzer classes are what this route owns. Language id
+# "powershell" for ps1/psm1/psd1 (PSES's own id; the
+# extension is the routing key). Readiness immediate:
+# diagnostics publish on open, and PSES publishes an empty
+# set for clean files, so no no_publish_means_empty_ms
+# opt-in is needed (contrast ols). No bridge checker owns
+# .ps1/.psm1/.psd1, so this server is diagnostics_owner.
+[[server]]
+id = "powershell-editor-services"
+binary = "/home/phaedrus/.local/share/theodolite/bin/powershell-lsp"
+version_probe = ["--version"]
+expect_version = "PowerShellEditorServices 4.7.0"
+languages = ["powershell"]
+extensions = ["ps1", "psm1", "psd1"]
+language_ids = { ps1 = "powershell", psm1 = "powershell", psd1 = "powershell" }
+readiness = "immediate"
+diagnostics_owner = true
+initialization_options = { powershell = { scriptAnalysis = { enable = true } } }
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
