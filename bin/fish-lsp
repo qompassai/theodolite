@@ -1,0 +1,10 @@
+#!/bin/sh
+# Theodolite bridge wrapper for fish-language-server 1.1.5
+# (npm package fish-lsp 1.1.5, installed into
+# ~/.local/share/theodolite/fish-ls on 2026-11-29). The server
+# needs the `start` argv to serve (diver fish_ls.lua cmd =
+# { 'fish-lsp', 'start' }); the binary's own --version exit
+# path answers the probe verbatim ("1.1.5", probed on primo
+# 2026-11-29 -- that is the full verbatim probe output).
+if [ "$1" = "--version" ]; then exec /home/phaedrus/.local/share/theodolite/fish-ls/node_modules/.bin/fish-lsp --version; fi
+exec /home/phaedrus/.local/share/theodolite/fish-ls/node_modules/.bin/fish-lsp start

@@ -1875,3 +1875,34 @@ language_ids = { service = "systemd", timer = "systemd", socket = "systemd", tar
 readiness = "immediate"
 diagnostics_owner = true
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+
+# --- Fish: fish-language-server 1.1.5 (npm package fish-lsp
+# 1.1.5, installed into ~/.local/share/theodolite/fish-ls on
+# 2026-11-29; same version as primo's Arch package fish-lsp
+# 1.1.5-1 at /usr/bin/fish-lsp) via probe wrapper. Server:
+# ndonfris/fish-lsp (MIT). Diver interplay: diver's
+# lsp/fish_ls.lua cmd = { 'fish-lsp', 'start' } -- mirrored
+# exactly by the wrapper (bare binary does not serve; the
+# `start` subcommand serves stdio). Diver additionally runs a
+# native `fish --no-execute` syntax linter on BufWritePost and
+# carries a large fish_lsp settings table (indexed paths,
+# experimental diagnostics, etc.); the bridge stanza carries
+# no settings -- divergence: the bridge route relies on the
+# server's defaults, and no bridge checker owns .fish, so
+# this server is diagnostics_owner. Probe: the binary answers
+# --version itself; its full verbatim output is "1.1.5".
+# Readiness: immediate -- the server answers on stdio as soon
+# as it starts and publishes diagnostics without a workspace
+# index warm-up delay observed in the gate (see gate record).
+[[server]]
+id = "fish-language-server"
+binary = "/home/phaedrus/.local/share/theodolite/bin/fish-lsp"
+version_probe = ["--version"]
+expect_version = "1.1.5"
+languages = ["fish"]
+extensions = ["fish"]
+language_ids = { fish = "fish" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/home/phaedrus/.local/bin:/usr/local/bin:/usr/bin:/bin" }
