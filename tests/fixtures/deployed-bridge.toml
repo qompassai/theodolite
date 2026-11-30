@@ -2069,3 +2069,57 @@ readiness = "immediate"
 diagnostics_owner = true
 initialization_options = { powershell = { scriptAnalysis = { enable = true } } }
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- SQL: postgres-language-server 0.28.2 (supabase-community /
+# pglt Postgres Language Server, Rust, MIT; upstream release
+# 0.28.2 asset postgres-language-server_x86_64-unknown-linux-gnu,
+# sha256 82ff82e39be65824378afa5d02626a1b42e8d8e48f97cb4938e4d477c8a9be52
+# -- matches the digest published on the GitHub release;
+# installed binary
+# ~/.local/share/theodolite/postgres-language-server/postgres-language-server,
+# same sha256, installed 2026-11-30). Plain stdio, no wrapper:
+# the binary answers --version itself ("Version: 0.28.2", its
+# full verbatim output after the probe's trim) and serves via
+# the `lsp-proxy` subcommand. Diver interplay:
+# ~/.config/nvim/lsp/postgres_ls.lua cmd =
+# { 'postgres-language-server', 'lsp-proxy' } -- mirrored
+# exactly by args below; filetypes = { 'sql', 'psql' }. The
+# bridge claims ONLY the sql extension (psql is a session
+# dialect, not a file extension estate files carry).
+# CONNECTION-FREE CLAIM (determination scoping, binding, and
+# gate-measured 2026-11-30): this stanza claims ONLY the
+# connection-free surface -- parse diagnostics. Schema-aware
+# features (completion/hover against a live schema, and
+# diagnostics that need one) require a database connection;
+# NO database is stood up for this set and none is claimed.
+# Measured (raw LSP, same date): a clean estate schema
+# (Templates/psql-template/schema.sql) publishes an empty
+# set (0); a syntax error publishes code "syntax", source
+# "pg" (e.g. "Invalid statement: syntax error at or near
+# \"SELEC\"", "Invalid statement: syntax error at end of
+# input"). NOT flagged by this route (measured, not claimed):
+# an unknown-table reference -- "SELECT * FROM
+# no_such_table_xyz;" is syntactically valid and publishes
+# NOTHING connection-free (raw-LSP proven: unknown-table-only
+# file = 0), so the determination's unknown-table
+# positive-control expectation holds only with a database
+# connection and is deliberately not gated here; the parse
+# class is what this route owns. Language id "sql" for sql
+# (the server's own id; the extension is the routing key).
+# Readiness immediate: diagnostics publish on open without a
+# connection, and the server publishes an empty set for clean
+# files, so no no_publish_means_empty_ms opt-in is needed
+# (contrast ols). No bridge checker owns .sql, so this server
+# is diagnostics_owner.
+[[server]]
+id = "postgres-language-server"
+binary = "/home/phaedrus/.local/share/theodolite/postgres-language-server/postgres-language-server"
+args = ["lsp-proxy"]
+version_probe = ["--version"]
+expect_version = "Version: 0.28.2"
+languages = ["sql"]
+extensions = ["sql"]
+language_ids = { sql = "sql" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }

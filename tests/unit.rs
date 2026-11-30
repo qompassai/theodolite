@@ -900,12 +900,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next-languages-20261129 set 2: +fish-language-server server;
 /// and at next-languages-20261129 set 5: +ols server;
 /// and at next-languages-20261129 set 7: +texlab server;
-/// and at next-languages-20261129 set 1: +powershell-editor-services server.)
+/// and at next-languages-20261129 set 1: +powershell-editor-services server;
+/// and at next-languages-20261129 set 8: +postgres-language-server server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 49);
+    assert_eq!(config.servers.len(), 50);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -968,6 +969,16 @@ fn deployed_bridge_toml_shape_loads() {
     assert!(pses.diagnostics_owner);
     assert_eq!(pses.extensions, ["ps1", "psm1", "psd1"]);
     assert_eq!(pses.expect_version, "PowerShellEditorServices 4.7.0");
+    // Set 8 (next-languages-20261129): postgres-language-server
+    // owns .sql diagnostics for the connection-free parse class
+    // only; an unknown-table reference publishes nothing without
+    // a database connection and is deliberately not claimed.
+    let pgls = config
+        .server_by_id("postgres-language-server")
+        .expect("postgres-language-server stanza present");
+    assert!(pgls.diagnostics_owner);
+    assert_eq!(pgls.extensions, ["sql"]);
+    assert_eq!(pgls.expect_version, "Version: 0.28.2");
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---
