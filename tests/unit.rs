@@ -902,12 +902,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next-languages-20261129 set 7: +texlab server;
 /// and at next-languages-20261129 set 1: +powershell-editor-services server;
 /// and at next-languages-20261129 set 8: +postgres-language-server server;
-/// and at next-languages-20261129 set 9: +asm-lsp server.)
+/// and at next-languages-20261129 set 9: +asm-lsp server;
+/// and at next-languages-20261129 set 6: +jdtls server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 51);
+    assert_eq!(config.servers.len(), 52);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -991,6 +992,19 @@ fn deployed_bridge_toml_shape_loads() {
     assert!(asmls.diagnostics_owner);
     assert_eq!(asmls.extensions, ["s", "S"]);
     assert_eq!(asmls.expect_version, "0.10.1");
+    // Set 6 (next-languages-20261129): jdtls owns .java
+    // diagnostics (compile class, build-file-less single-file
+    // projects via the invisible project). The pin is the
+    // server's own first-response serverInfo string, answered
+    // by the wrapper -- jdtls has no --version exit path, and
+    // its 1.62.0 bundles require JDK 25 (see stanza header).
+    let jdtls = config.server_by_id("jdtls").expect("jdtls stanza present");
+    assert!(jdtls.diagnostics_owner);
+    assert_eq!(jdtls.extensions, ["java"]);
+    assert_eq!(
+        jdtls.expect_version,
+        "JDT Language Server (Standard) 1.62.0-SNAPSHOT"
+    );
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---

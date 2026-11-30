@@ -2205,3 +2205,70 @@ language_ids = { s = "asm", S = "asm" }
 readiness = "immediate"
 diagnostics_owner = true
 env = { PATH = "/usr/local/bin:/usr/bin:/bin", XDG_CONFIG_HOME = "/home/phaedrus/.local/share/theodolite/asm-lsp-xdg" }
+
+# --- Java: Eclipse JDT.LS (jdtls) 1.62.0 (eclipse-jdtls,
+# EPL-2.0; upstream milestone tarball
+# jdt-language-server-1.62.0-202610131109.tar.gz, sha256
+# f587dafd8410633c2c2bf005e853a2bbb03cddee88933d49bfe6d9cb1cf09342,
+# matching the digest published beside the tarball) via
+# wrapper bin/jdtls-lsp. BAKE-OFF (determination SS3.6 named
+# divergence): diver's catalog file is
+# lsp/java_language_server.lua and it launches the bare
+# binary name 'java-language-server' -- the lighter Fraser
+# (georgewfraser) java-language-server, a single-jar server
+# with no workspace model; that binary is not installed on
+# primo and the project is a fraction of the ecosystem
+# standard's surface (no Maven/Gradle import, no invisible-
+# project handling for build-file-less files). jdtls is the
+# ecosystem standard and serves through the bridge (gate
+# below), so the determination is followed: jdtls is the
+# bridge server; the Fraser server is not wired.
+# JDK FLOOR (measured): the 1.62.0 bundles require osgi.ee
+# JavaSE-25; on JDK 21 (the Apex route's pin) the framework
+# fails to resolve bundles and the server never answers.
+# The wrapper pins JDK 25 (/usr/lib/jvm/java-25-openjdk,
+# openjdk 25.0.5.1) -- the Apex pinned-JDK-path precedent at
+# the version this server requires -- and mktemps a
+# per-session -data workspace dir (removed at exit).
+# PROBE PIN: jdtls has NO --version exit path (the equinox
+# launcher treats any flag as a launch attempt and dies,
+# raw-probed 2026-11-30), so the wrapper answers the probe
+# with the server's own first-response identity: the
+# initialize result's serverInfo, measured raw, is name
+# "JDT Language Server (Standard)", version
+# "1.62.0-SNAPSHOT" -- the release bundles carry the
+# -SNAPSHOT serverInfo string verbatim. expect_version is
+# that full name + version string, exactly as the probe
+# prints it (ols/apex wrapper-probe precedent).
+# WRAPPER CURE (measured): jdtls advertises incremental
+# sync (change = 2) and silently DROPS the bridge's
+# rangeless full-text didChange -- after didChange + didSave
+# it reconciles the old buffer and reports 0 problems for
+# content it never saw, while the same content via didOpen
+# publishes in ~3.6 s. The wrapper proxy tracks open
+# documents and re-sends every didChange as one
+# full-document ranged change (asm-lsp cure). Everything
+# else passes through untouched.
+# READINESS: first-response (never a fixed sleep) -- the
+# JVM + workspace import cost lands on first response.
+# Measured first-diagnostic latency (raw LSP, primo,
+# 2026-11-30): initialize answered in ~1.6-1.9 s; a clean
+# single file's empty publish at ~3.2 s; a planted file
+# opened cold published its 3 diagnostics at ~3.6 s.
+# Gated class: compile diagnostics on a build-file-less
+# single-file project (jdtls invisible project), e.g.
+# "UndefinedTypeXYZ cannot be resolved to a type" and
+# "Type mismatch: cannot convert from String to int".
+# No checker owns .java, so this server is
+# diagnostics_owner.
+[[server]]
+id = "jdtls"
+binary = "/home/phaedrus/.local/share/theodolite/bin/jdtls-lsp"
+version_probe = ["--version"]
+expect_version = "JDT Language Server (Standard) 1.62.0-SNAPSHOT"
+languages = ["java"]
+extensions = ["java"]
+language_ids = { java = "java" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin", JAVA_HOME = "/usr/lib/jvm/java-25-openjdk" }

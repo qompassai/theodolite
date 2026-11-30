@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""jdtls -- theodolite wrapper for Eclipse JDT.LS 1.62.0.
+
+Why this wrapper exists (measured 2026-11-30, next-languages
+set 6): Eclipse JDT Language Server (eclipse-jdtls/eclipse.jdt.ls,
+EPL-2.0; upstream milestone tarball
+jdt-language-server-1.62.0-202610131109.tar.gz, sha256
+f587dafd8410633c2c2bf005e853a2bbb03cddee88933d49bfe6d9cb1cf09342
+-- matches the digest published beside the tarball at
+download.eclipse.org/jdtls/milestones/1.62.0/; installed at
+~/.local/share/theodolite/jdtls/) --
+
+1. NO VERSION EXIT PATH. jdtls has no --version: the equinox
+   launcher treats any flag as a launch attempt and dies with
+   "An error has occurred. See the log file" (raw probe,
+   2026-11-30). The wrapper therefore answers the probe itself
+   with the server's own first-response identity, measured by
+   raw LSP: the initialize result's serverInfo is
+   {"name": "JDT Language Server (Standard)",
+    "version": "1.62.0-SNAPSHOT"} -- the release bundles carry
+   the -SNAPSHOT serverInfo string verbatim; the wrapper prints
+   name + version exactly as the server announces them
+   (ols/apex wrapper-probe precedent).
+2. JDK FLOOR IS 25, NOT 21. The 1.62.0 bundles require
+   osgi.ee JavaSE-25 (org.eclipse.core.filesystem
+   Require-Capability filter (&(osgi.ee=JavaSE)(version=25)));
+   on the Apex route's pinned JDK 21 the framework fails to
+   resolve bundles and the server never answers (equinox log,
+   raw probe 2026-11-30). The wrapper pins JDK 25
+   (/usr/lib/jvm/java-25-openjdk, openjdk 25.0.5.1) -- the
+   Apex precedent's pinned-JDK-path shape, at the version
+   this server actually requires.
+3. WORKSPACE-DATA PER SESSION. jdtls needs a writable -data
+   dir per running instance; the wrapper mktemps one per
+   session and removes it at exit.
+4. RANGELESS didChange IS SILENTLY DROPPED. jdtls advertises
+   incremental sync (textDocumentSync change = 2) and a
+   rangeless full-text change is not applied to its buffer:
+   after the bridge's rangeless didChange + didSave the server
+   reconciles and reports 0 problems for content it never saw
+   (raw probe + workspace .log, 2026-11-30), while the same
+   content presented via didOpen publishes its diagnostics in
+   ~3.6 s. This proxy tracks each open document and re-sends
+   every didChange as ONE full-document ranged change (the
+   asm-lsp wrapper cure, awk-lsp precedent). Everything else
+   passes through untouched.
+"""
+import glob
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+
+INSTALL = "/home/phaedrus/.local/share/theodolite/jdtls"
+JAVA = "/usr/lib/jvm/java-25-openjdk/bin/java"
+PIN = "JDT Language Server (Standard) 1.62.0-SNAPSHOT"
+
+
+def read_frame(stream):
+    headers = {}
+    while True:
+        line = stream.readline()
+        if not line:
+            return None
+        line = line.strip()
+        if not line:
+            break
+        if b":" in line:
+            key, value = line.split(b":", 1)
+            headers[key.strip().lower()] = value.strip()
+    length = int(headers.get(b"content-length", "0"))
+    if length <= 0:
+        return None
+    body = b""
+    while len(body) < length:
+        chunk = stream.read(length - len(body))
+        if not chunk:
+            return None
+        body += chunk
+    return body
+
+
+def write_frame(stream, body):
+    stream.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+    stream.flush()
+
+
+def utf16_len(text):
+    return len(text.encode("utf-16-le")) // 2
+
+
+def end_position(text):
+    lines = text.split("\n")
+    return {"line": len(lines) - 1, "character": utf16_len(lines[-1])}
+
+
+def offset_at(text, line_no, char_utf16):
+    lines = text.split("\n")
+    if line_no >= len(lines):
+        return len(text)
+    index = sum(len(line) + 1 for line in lines[:line_no])
+    used = 0
+    for ch in lines[line_no]:
+        if used >= char_utf16:
+            break
+        index += 1
+        used += 2 if ord(ch) > 0xFFFF else 1
+    return index
+
+
+def apply_change(text, change):
+    rng = change.get("range")
+    if rng is None:
+        return change.get("text", "")
+    start = offset_at(text, rng["start"]["line"], rng["start"]["character"])
+    end = offset_at(text, rng["end"]["line"], rng["end"]["character"])
+    return text[:start] + change.get("text", "") + text[end:]
+
+
+def main():
+    if sys.argv[1:] == ["--version"]:
+        print(PIN)
+        return 0
+    # The bare launcher jar has no platform-fragment infix:
+    # org.eclipse.equinox.launcher_<version>.jar exactly (the
+    # platform jars read org.eclipse.equinox.launcher.gtk...).
+    launchers = [p for p in glob.glob(os.path.join(
+        INSTALL, "plugins", "org.eclipse.equinox.launcher_*.jar"))
+        if "launcher." not in os.path.basename(p)]
+    if not launchers:
+        print("jdtls-lsp: equinox launcher jar not found", file=sys.stderr)
+        return 1
+    data_dir = tempfile.mkdtemp(prefix="theodolite-jdtls-")
+    env = dict(os.environ)
+    env.pop("_JAVA_OPTIONS", None)
+    env["JAVA_HOME"] = "/usr/lib/jvm/java-25-openjdk"
+    cmd = [JAVA,
+           "-Declipse.application=org.eclipse.jdt.ls.core.id1",
+           "-Dosgi.bundles.defaultStartLevel=4",
+           "-Declipse.product=org.eclipse.jdt.ls.core.product",
+           "-Dlog.level=ALL",
+           "-Xmx1G",
+           "--add-modules=ALL-SYSTEM",
+           "--add-opens", "java.base/java.util=ALL-UNNAMED",
+           "--add-opens", "java.base/java.lang=ALL-UNNAMED",
+           "-jar", sorted(launchers)[0],
+           "-configuration", os.path.join(INSTALL, "config_linux"),
+           "-data", data_dir]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE, env=env)
+    docs = {}
+    out_lock = threading.Lock()
+
+    def to_server():
+        while True:
+            body = read_frame(sys.stdin.buffer)
+            if body is None:
+                break
+            try:
+                msg = json.loads(body)
+            except Exception:
+                msg = None
+            if isinstance(msg, dict):
+                method = msg.get("method")
+                if method == "textDocument/didOpen":
+                    td = msg.get("params", {}).get("textDocument", {})
+                    if "uri" in td:
+                        docs[td["uri"]] = td.get("text", "")
+                elif method == "textDocument/didClose":
+                    td = msg.get("params", {}).get("textDocument", {})
+                    docs.pop(td.get("uri"), None)
+                elif method == "textDocument/didChange":
+                    params = msg.get("params", {})
+                    uri = params.get("textDocument", {}).get("uri")
+                    if uri in docs:
+                        old = docs[uri]
+                        new = old
+                        for change in params.get("contentChanges", []):
+                            new = apply_change(new, change)
+                        params["contentChanges"] = [{
+                            "range": {"start": {"line": 0, "character": 0},
+                                      "end": end_position(old)},
+                            "rangeLength": utf16_len(old),
+                            "text": new,
+                        }]
+                        docs[uri] = new
+                        body = json.dumps(msg).encode()
+            try:
+                proc.stdin.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+                proc.stdin.flush()
+            except BrokenPipeError:
+                break
+        try:
+            proc.stdin.close()
+        except Exception:
+            pass
+
+    def to_client():
+        while True:
+            body = read_frame(proc.stdout)
+            if body is None:
+                break
+            with out_lock:
+                try:
+                    write_frame(sys.stdout.buffer, body)
+                except BrokenPipeError:
+                    break
+        try:
+            sys.stdout.buffer.close()
+        except Exception:
+            pass
+
+    t_server = threading.Thread(target=to_server, daemon=True)
+    t_client = threading.Thread(target=to_client, daemon=True)
+    t_server.start()
+    t_client.start()
+    rc = proc.wait()
+    t_client.join(timeout=5)
+    shutil.rmtree(data_dir, ignore_errors=True)
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())
