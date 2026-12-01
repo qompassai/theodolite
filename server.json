@@ -3,7 +3,7 @@
   "name": "ai.qompass/theodolite",
   "title": "Theodolite",
   "description": "Headless LSP bridge MCP server: pinned language-server sessions as bounded read tools.",
-  "version": "1.1.0",
+  "version": "0.3.0",
   "websiteUrl": "https://qompass.ai/solutions/theodolite/",
   "repository": {
     "url": "https://github.com/qompassai/theodolite",
@@ -13,7 +13,7 @@
     {
       "registryType": "cargo",
       "identifier": "theodolite",
-      "version": "1.1.0",
+      "version": "0.3.0",
       "transport": {
         "type": "stdio"
       }
