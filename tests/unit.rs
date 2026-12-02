@@ -911,12 +911,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next20-20261201 rank 6: +intelephense server;
 /// and at next20-20261201 rank 9: +terraform-ls server;
 /// and at theodolite-next20-20261201 rank 5: +elixir-lsp server;
-/// and at next20-20261201 rank 18: +nginx-language-server server.)
+/// and at next20-20261201 rank 18: +nginx-language-server server;
+/// and at next20-20261201 rank 17: +tinymist server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 60);
+    assert_eq!(config.servers.len(), 61);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1133,6 +1134,22 @@ fn deployed_bridge_toml_shape_loads() {
     assert!(!nginxls.diagnostics_owner);
     assert_eq!(nginxls.extensions, ["conf"]);
     assert_eq!(nginxls.expect_version, "0.9.0");
+    // Rank 17 (next20-20261201): tinymist owns .typ
+    // diagnostics (unknown-variable class, source "typst",
+    // no code field, measured at the gate). The pin is the
+    // binary's full verbatim multi-line `tinymist
+    // --version` output. An opened clean file publishes
+    // nothing under this server, so the stanza carries the
+    // no_publish_means_empty_ms opt-in (see stanza header).
+    let tinymist = config
+        .server_by_id("tinymist")
+        .expect("tinymist stanza present");
+    assert!(tinymist.diagnostics_owner);
+    assert_eq!(tinymist.extensions, ["typ"]);
+    assert_eq!(
+        tinymist.expect_version,
+        "tinymist \nBuild Timestamp:     2026-11-03T06:19:51.256320801Z\nBuild Git Describe:  VERGEN_IDEMPOTENT_OUTPUT\nCommit SHA:          VERGEN_IDEMPOTENT_OUTPUT\nCommit Date:         None\nCommit Branch:       None\nCargo Target Triple: x86_64-unknown-linux-gnu\nTypst Version:       0.15.1\nTypst Source:        git+https://github.com/Myriad-Dreamin/typst.git?tag=tinymist/v0.15.1#59b5999da8e74e74583069408d2564fc1f9bc973"
+    );
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---

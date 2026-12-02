@@ -2881,3 +2881,65 @@ language_ids = { conf = "nginx" }
 readiness = "immediate"
 diagnostics_owner = false
 env = { PATH = "/home/phaedrus/.local/share/theodolite/nginx-language-server/bin:/usr/local/bin:/usr/bin:/bin" }
+# --- Typst: tinymist 0.15.12 (Myriad-Dreamin/tinymist,
+# Apache-2.0; upstream stable release v0.15.12, 2026-11-03;
+# official release asset tinymist-x86_64-unknown-linux-gnu.tar.gz,
+# https://github.com/Myriad-Dreamin/tinymist/releases/download/v0.15.12/tinymist-x86_64-unknown-linux-gnu.tar.gz,
+# sha256
+# 95f98715f2bc3ecff528124dd691db074c15de1fe0ed2dfa8be43dda6dbbb967
+# -- verified against the upstream-published .sha256 at
+# install; installed at ~/.local/share/theodolite/tinymist/,
+# binary tinymist sha256
+# 59cd0441dc6789a5715a4e7417ebdb492be07ca3d4ebdf40ade976bea1c1d1ff,
+# installed 2026-12-01).
+# DETERMINATION: tinymist is the integrated language service
+# for Typst, maintained by Myriad-Dreamin -- the server of
+# standing for Typst in every editor registry checked.
+# LAUNCH: `tinymist --help` lists an `lsp` subcommand
+# ("Run language server"); measured (raw LSP, 2026-12-01):
+# both `tinymist lsp` and bare `tinymist` (its default)
+# serve stdio LSP -- the stanza names `lsp` explicitly.
+# Diver interplay: lsp/tinymist_ls.lua cmd = { 'tinymist' },
+# filetypes { 'typst' }, root_markers { '.git' } -- mirrored
+# (filetype/language typst; the bare default launch is the
+# same server the explicit subcommand serves). Diver's
+# config exists but tinymist_ls is NOT in diver's enable
+# list in lsp/init.lua (config present, not enabled).
+# Diver's on_attach user commands (tinymist.exportSvg /
+# exportPng / exportPdf / exportMarkdown / exportText /
+# exportQuery / exportAnsiHighlight, getServerInfo,
+# getDocumentTrace, getWorkspaceLabels, getDocumentMetrics,
+# pinMain) are editor-UX commands; none are carried -- the
+# bridge expresses cmd/filetypes only and the server runs
+# its defaults.
+# PROBE PIN: `tinymist --version` prints a multi-line build
+# dump whose first line is "tinymist " with no version
+# number (the short form `tinymist -V` prints "tinymist
+# 0.15.12"); expect_version is the full verbatim trimmed
+# `--version` output (protols/glslang multi-line precedent),
+# per the bridge probe contract.
+# Measured (raw LSP, 2026-12-01): serverInfo name
+# "tinymist", version "0.15.12"; a planted unknown-variable
+# error (#let x = thisfunctiondoesnotexist(1)) publishes
+# exactly 1 diagnostic, severity 1, source "typst", NO code
+# field, message "unknown variable:
+# thisfunctiondoesnotexist"; an opened clean file publishes
+# NOTHING in a 10 s window (silence, not an empty publish),
+# so no_publish_means_empty_ms is set (ols/dart precedent)
+# -- the gate's planted control publishing in the same
+# session is what keeps that opt-in honest. No checker owns
+# .typ, so this server is diagnostics_owner. Readiness
+# immediate: publishes land on open without a build step.
+[[server]]
+id = "tinymist"
+binary = "/home/phaedrus/.local/share/theodolite/tinymist/tinymist"
+args = ["lsp"]
+version_probe = ["--version"]
+expect_version = "tinymist \nBuild Timestamp:     2026-11-03T06:19:51.256320801Z\nBuild Git Describe:  VERGEN_IDEMPOTENT_OUTPUT\nCommit SHA:          VERGEN_IDEMPOTENT_OUTPUT\nCommit Date:         None\nCommit Branch:       None\nCargo Target Triple: x86_64-unknown-linux-gnu\nTypst Version:       0.15.1\nTypst Source:        git+https://github.com/Myriad-Dreamin/typst.git?tag=tinymist/v0.15.1#59b5999da8e74e74583069408d2564fc1f9bc973"
+languages = ["typst"]
+extensions = ["typ"]
+language_ids = { typ = "typst" }
+readiness = "immediate"
+diagnostics_owner = true
+no_publish_means_empty_ms = 5000
+env = { PATH = "/home/phaedrus/.local/share/theodolite/tinymist:/usr/local/bin:/usr/bin:/bin" }
