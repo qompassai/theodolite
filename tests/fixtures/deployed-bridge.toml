@@ -2731,3 +2731,72 @@ language_ids = { tf = "terraform", tfvars = "terraform-vars", hcl = "terraform" 
 readiness = "immediate"
 diagnostics_owner = true
 env = { PATH = "/home/phaedrus/.local/share/theodolite/terraform-ls:/usr/local/bin:/usr/bin:/bin" }
+
+# --- Elixir: elixir-ls 0.31.1 (elixir-lsp/elixir-ls,
+# Apache-2.0; upstream release zip elixir-ls-v0.31.1.zip,
+# sha256
+# bac08322ea3698157eb2373bb5b65e38c15df9dd41e1c06f142f874367fa472f
+# -- matches the digest published in the GitHub release API
+# at install; launcher bundle installed at
+# ~/.local/share/theodolite/elixir-ls/, installed 2026-12-01)
+# via probe wrapper. RUNTIME: elixir-ls runs on the
+# Erlang/Elixir runtime -- primo's system Elixir 1.20.4 /
+# Erlang/OTP 29 (/usr/bin/elixir, /usr/bin/erl, probed
+# 2026-12-01); no portable runtime had to be obtained.
+# DISTRIBUTION SHAPE (0.31.x): the release zip is a launcher
+# bundle, not a compiled server -- language_server.sh ->
+# launch.sh performs a one-time Mix.install of the elixir_ls
+# app from the GitHub tag v0.31.1 on first launch, then
+# serves stdio. LAUNCH: through the wrapper
+# ~/.local/share/theodolite/bin/elixir-lsp, which pins a
+# UTF-8 locale (primo's default locale is POSIX/latin1; the
+# BEAM warns Elixir may malfunction without UTF-8), defaults
+# ELIXIR_ERL_OPTIONS="+fnu" and $SHELL (launch.sh relaunches
+# through it), and execs language_server.sh. PROBE PIN: the
+# server has no --version exit path (every invocation
+# launches, and may install), so the wrapper answers the
+# probe itself with the pinned release identity
+# "elixir-ls 0.31.1" (ols-lsp precedent) -- the server
+# reports the same version in its initialize serverInfo
+# (name "ElixirLS", version "0.31.1", measured). Diver
+# interplay: lsp/elixir_ls.lua cmd = { 'elixir-ls' },
+# filetypes { 'elixir', 'heex', 'surface' } -- the bare
+# command is mirrored by the wrapper route; heex/surface
+# are NOT claimed here (no .heex/.surface diagnostics were
+# measured; the measured surface is .ex/.exs). Diver's
+# elixirLS settings (dialyzerEnabled, fetchDeps, mixEnv
+# 'test', suggestSpecs, project diagnostics, test lenses)
+# and its advertised codeAction/semanticTokens capability
+# tables are editor posture the bridge stanza cannot
+# express; none are carried -- the server runs its
+# defaults. Measured (raw LSP, 2026-12-01, minimal mix
+# project): cold first launch initializes in 65.9 s (the
+# one-time Mix.install compile included); warm launches
+# initialize in 10.7-13.2 s (BEAM startup) and the planted
+# control publishes ~3-4 s after that, so readiness is
+# first-response, not immediate. A planted undefined
+# variable / undefined function in lib/bad.ex publishes
+# exactly 2 diagnostics, source "Elixir", NO code field:
+# "** (CompileError) lib/bad.ex: cannot compile module Bad
+# (errors have been logged)" and "undefined variable
+# \"y_undefined\"". An opened clean file publishes an
+# explicit empty set, so no no_publish_means_empty_ms
+# opt-in is needed (contrast dart/ols). An opened .exs
+# script with a planted undefined variable published only
+# empty sets in the measurement window (scripts are not
+# compiled as project modules); .exs is still claimed --
+# mix.exs is the project's own root file and the server
+# opens scripts -- but the diagnostics evidence of record
+# is the .ex control. No checker owns .ex/.exs, so this
+# server is diagnostics_owner.
+[[server]]
+id = "elixir-lsp"
+binary = "/home/phaedrus/.local/share/theodolite/bin/elixir-lsp"
+version_probe = ["--version"]
+expect_version = "elixir-ls 0.31.1"
+languages = ["elixir"]
+extensions = ["ex", "exs"]
+language_ids = { ex = "elixir", exs = "elixir" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }

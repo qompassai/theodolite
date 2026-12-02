@@ -909,12 +909,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next-languages-20261130 set 11: +dart-lsp server;
 /// and at next20-20261201 rank 4: +dockerfile-language-server server;
 /// and at next20-20261201 rank 6: +intelephense server;
-/// and at next20-20261201 rank 9: +terraform-ls server.)
+/// and at next20-20261201 rank 9: +terraform-ls server;
+/// and at theodolite-next20-20261201 rank 5: +elixir-lsp server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 58);
+    assert_eq!(config.servers.len(), 59);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1101,6 +1102,20 @@ fn deployed_bridge_toml_shape_loads() {
     assert!(terraformls.diagnostics_owner);
     assert_eq!(terraformls.extensions, ["tf", "tfvars", "hcl"]);
     assert_eq!(terraformls.expect_version, "0.39.1");
+    // Rank 5 (theodolite-next20-20261201): elixir-lsp owns
+    // .ex/.exs diagnostics (source "Elixir", no code field;
+    // CompileError + undefined-variable class, measured at
+    // the gate). The pin is the wrapper's probe answer: the
+    // server has no --version exit path, so the wrapper
+    // answers with the pinned release identity (ols
+    // precedent), which matches the server's initialize
+    // serverInfo version.
+    let elixirls = config
+        .server_by_id("elixir-lsp")
+        .expect("elixir-lsp stanza present");
+    assert!(elixirls.diagnostics_owner);
+    assert_eq!(elixirls.extensions, ["ex", "exs"]);
+    assert_eq!(elixirls.expect_version, "elixir-ls 0.31.1");
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---
