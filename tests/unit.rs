@@ -925,12 +925,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at theodolite-next20-20261201 rank 10: +cypher-language-server server;
 /// and at next20-20261201 rank 7: +ruby-lsp server;
 /// and at next20-20261201 rank 14: +julia-lsp server;
-/// and at theodolite-next20-20261201 rank 20 cure: +dbt-ls server.)
+/// and at theodolite-next20-20261201 rank 20 cure: +dbt-ls server;
+/// and at theodolite-next20-20261201 rank 11: +qlue-ls server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 74);
+    assert_eq!(config.servers.len(), 75);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1674,6 +1675,19 @@ fn deployed_bridge_toml_shape_loads() {
         &["sql"],
         &[("sql", "sql")],
         Readiness::FirstResponse,
+    );
+    // Rank 11 (theodolite-next20-20261201, landed 2026-12-02
+    // after the Owner's install ruling): qlue-ls claims .rq
+    // ONLY — Turtle is measured unsupported in 3.13.1 (the
+    // server parses every document as a SPARQL query), so
+    // no ttl extension or language id is asserted here.
+    check_shape(
+        "qlue-ls",
+        &format!("{home}/qlue-ls/bin/qlue-ls"),
+        &["server"],
+        &["sparql"],
+        &[("rq", "sparql")],
+        Readiness::Immediate,
     );
     // Env / init-options that carry behaviour: ruby's gem
     // isolation (the stanza measures only its own install),

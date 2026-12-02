@@ -3976,3 +3976,71 @@ root_markers = ["dbt_project.yml"]
 readiness = "first-response"
 diagnostics_owner = false
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- SPARQL: qlue-ls 3.13.1 (qlever-dev/qlue-ls, MIT;
+# upstream v3.13.1 tag commit
+# 5b4cf09a8e6bf8580c3c4a40305febc6c7dc538e; installed
+# 2026-12-02 via `cargo install --git` at tag v3.13.1 into
+# ~/.local/share/theodolite/qlue-ls/ — upstream publishes
+# NO release binaries (30 releases checked, all asset-less,
+# 2026-12-01 census), so the pinned source build is the
+# only install route; the install itself waited on an
+# Owner ruling (execution-risk flag on third-party source)
+# and was cleared by name 2026-12-02. Installed binary
+# bin/qlue-ls sha256
+# e4ed5f340d74d9ed9b8fd28b2218eecd02d1427d29e904af96aa52e2f50fc09d;
+# `qlue-ls --version` prints "qlue-ls 3.13.1", rc 0 — the
+# binary answers its own probe, so NO wrapper (sqls /
+# tinymist direct-binary precedent, not the regal /
+# cypher wrapper class).
+# LAUNCH: the server is the `server` subcommand (plain
+# stdio, no options); bare `qlue-ls` is a clap CLI
+# (server / format / logs) and does not serve.
+# MEASURED CLAIM (raw LSP, 2026-12-02, two sessions —
+# workspace-rooted and rootless): PULL-ONLY diagnostics.
+# The server advertises diagnosticProvider (identifier
+# "qlue-ls", interFileDependencies false) and publishes
+# NOTHING via publishDiagnostics in any session (zero
+# pushes observed); the bridge's capability-driven pull
+# (ruby-lsp precedent) is the channel. A planted
+# incomplete triple pattern (SELECT * WHERE { ?s ?p })
+# pulls back exactly 1 diagnostic, code "syntax-error",
+# source "Qlue-ls", severity 1; a clean query pulls an
+# empty set. Identical inside and outside a workspace
+# root — no project-context dependence exists to scope.
+# TURTLE IS NOT CLAIMED (measured, against the rank's
+# "(+ Turtle)" label): this build parses EVERY document
+# as a SPARQL query regardless of languageId or
+# extension — a valid Turtle document pulls back
+# "Syntax Error: expected SELECT or CONSTRUCT or
+# DESCRIBE or ASK", so claiming .ttl would route Turtle
+# files to a false syntax error. Diver claims only
+# `sparql` (qlue_ls), so the claim is rq / sparql only;
+# Turtle support is an upstream-version question, to be
+# re-measured on any re-pin.
+# LANGUAGE-ID PREREQUISITE (wave-3 finding W3-F-16)
+# RESOLVED BY MEASUREMENT: the server ignores the
+# didOpen languageId entirely — a document opened under
+# the unmapped id "rq" receives the identical diagnostic
+# — but the bridge requires a mapped id to didOpen at
+# all, so the map carries rq = "sparql".
+# diagnostics_owner = true: sole .rq claimant and its
+# pull diagnostics are the real parse class (ruby-lsp
+# pull precedent). no_publish_means_empty_ms is NOT
+# set: the server never publishes, so silence carries
+# no semantics to opt into (dbt-ls reasoning).
+# Readiness immediate: the initialize handshake is the
+# whole startup; pulls answered immediately after
+# initialized in both probe sessions.
+[[server]]
+id = "qlue-ls"
+binary = "/home/phaedrus/.local/share/theodolite/qlue-ls/bin/qlue-ls"
+args = ["server"]
+version_probe = ["--version"]
+expect_version = "qlue-ls 3.13.1"
+languages = ["sparql"]
+extensions = ["rq"]
+language_ids = { rq = "sparql" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/home/phaedrus/.local/share/theodolite/qlue-ls/bin:/usr/local/bin:/usr/bin:/bin" }
