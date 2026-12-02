@@ -2655,3 +2655,79 @@ language_ids = { php = "php" }
 readiness = "immediate"
 diagnostics_owner = true
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+# --- Terraform / HCL: terraform-ls 0.39.1 (hashicorp/terraform-ls,
+# MPL-2.0; upstream stable release 0.39.1, published 2026-10-28;
+# official releases.hashicorp.com zip
+# terraform-ls_0.39.1_linux_amd64.zip, sha256
+# fe2a158e4a1a8ec8047dae9e06c439b468412aa579929ba28b2e1258cedef9c0
+# -- verified against the upstream-published
+# terraform-ls_0.39.1_SHA256SUMS at install (sha256sum -c OK);
+# installed at ~/.local/share/theodolite/terraform-ls/,
+# terraform-ls binary sha256
+# a9395dcf0c3489d9bd92a826ab99ff152df77fb2c35b71b030e48b8395eb8bce,
+# installed 2026-12-01). DETERMINATION (next20-20261201
+# rank 9): HashiCorp's terraform-ls is the Terraform/HCL
+# server of record -- first-party, the server every editor
+# registry drives for Terraform. LAUNCH: `terraform-ls
+# serve` (stdio). PROBE PIN: `terraform-ls --version`
+# prints "0.39.1" alone -- expect_version is that verbatim
+# (trimmed), per the bridge probe contract.
+# Diver interplay: lsp/tofu_ls.lua cmd = { 'tofu-ls' },
+# filetypes { 'terraform', 'opentofu', 'opentofu-vars' },
+# root_markers { '.git', '.terraform' }, settings {}.
+# Diver's config names the OpenTofu fork's binary (tofu-ls,
+# opentofu/tofu-ls -- a fork of this same server class);
+# this stanza pins HashiCorp terraform-ls itself, which is
+# the server the bridge can express and the determination
+# names. The filetypes map to the language_ids below
+# (terraform / terraform-vars); root markers are
+# editor-side and not carried (the bridge routes by
+# extension, as in every other stanza); settings {} has
+# nothing to carry. The opentofu / opentofu-vars filetypes
+# are NOT claimed: no OpenTofu server is pinned and no
+# .tofu extension is claimed.
+# Measured (raw LSP, 2026-12-01): serverInfo name
+# "terraform-ls", version "0.39.1"; a planted bad.tf
+# (unknown attributes bogus_argument_xyz / not_real_attr
+# plus a reference to var.undeclared_thing) publishes
+# exactly 3 diagnostics, severity 1, source "Terraform",
+# NO code field: "Unexpected attribute: An attribute
+# named \"bogus_argument_xyz\" is not expected here",
+# "Unexpected attribute: An attribute named
+# \"not_real_attr\" is not expected here", and "No
+# declaration found for \"var.undeclared_thing\"". A
+# clean .tf in the same session publishes an explicit
+# empty list, so no no_publish_means_empty_ms opt-in is
+# carried. INIT SCOPING: the measured module had no
+# .terraform directory and no terraform binary ran --
+# schema validation used the server's embedded provider
+# schema preload (aws 6.70.0 in the server log). Full
+# `terraform validate` semantics over installed
+# providers/modules need an init'd workspace and are NOT
+# claimed; only the connection-free, init-free publishes
+# above are. TFVARS/HCL SCOPING: .tfvars opened as
+# languageId terraform-vars is accepted (the walker
+# discovers variable files and SchemaVarsValidation jobs
+# run) and .hcl opened as terraform is accepted, but
+# planted errors in both produced NO publish in 25 s
+# windows, with and without a valid module present --
+# the server's module discovery is .tf-based, so the
+# extensions are claimed for routing and diagnostics
+# ownership rests on the measured .tf publish. Atlas's
+# suffixed patterns (*.pg.hcl, *.my.hcl, ...) are NOT
+# claimed here (next20 rank 12). No checker owns
+# .tf/.tfvars/.hcl, so this server is diagnostics_owner.
+# Readiness immediate: publishes land on open without a
+# build or init step.
+[[server]]
+id = "terraform-ls"
+binary = "/home/phaedrus/.local/share/theodolite/terraform-ls/terraform-ls"
+args = ["serve"]
+version_probe = ["--version"]
+expect_version = "0.39.1"
+languages = ["terraform", "hcl"]
+extensions = ["tf", "tfvars", "hcl"]
+language_ids = { tf = "terraform", tfvars = "terraform-vars", hcl = "terraform" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/home/phaedrus/.local/share/theodolite/terraform-ls:/usr/local/bin:/usr/bin:/bin" }

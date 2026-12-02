@@ -908,12 +908,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next-languages-20261129 set 10: +just-lsp server;
 /// and at next-languages-20261130 set 11: +dart-lsp server;
 /// and at next20-20261201 rank 4: +dockerfile-language-server server;
-/// and at next20-20261201 rank 6: +intelephense server.)
+/// and at next20-20261201 rank 6: +intelephense server;
+/// and at next20-20261201 rank 9: +terraform-ls server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 57);
+    assert_eq!(config.servers.len(), 58);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1084,6 +1085,22 @@ fn deployed_bridge_toml_shape_loads() {
     assert!(intelephense.diagnostics_owner);
     assert_eq!(intelephense.extensions, ["php"]);
     assert_eq!(intelephense.expect_version, "intelephense 1.18.5");
+    // Rank 9 (next20-20261201): terraform-ls owns
+    // .tf/.tfvars/.hcl diagnostics (the "Unexpected
+    // attribute" / "No declaration found" classes,
+    // source "Terraform", no code field, measured at
+    // the gate on .tf; tfvars/hcl claimed for routing
+    // -- see stanza header). The pin is the binary's
+    // verbatim `terraform-ls --version` output. A clean
+    // .tf publishes an explicit empty list under this
+    // server, so the stanza carries no
+    // no_publish_means_empty_ms opt-in.
+    let terraformls = config
+        .server_by_id("terraform-ls")
+        .expect("terraform-ls stanza present");
+    assert!(terraformls.diagnostics_owner);
+    assert_eq!(terraformls.extensions, ["tf", "tfvars", "hcl"]);
+    assert_eq!(terraformls.expect_version, "0.39.1");
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---
