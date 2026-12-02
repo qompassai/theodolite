@@ -923,12 +923,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next20-20261201 rank 12: +atlas-ls server;
 /// and at next20-20261201 rank 1: +sqls server;
 /// and at theodolite-next20-20261201 rank 10: +cypher-language-server server;
-/// and at next20-20261201 rank 7: +ruby-lsp server.)
+/// and at next20-20261201 rank 7: +ruby-lsp server;
+/// and at next20-20261201 rank 14: +julia-lsp server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 72);
+    assert_eq!(config.servers.len(), 73);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1346,6 +1347,20 @@ fn deployed_bridge_toml_shape_loads() {
     assert!(rubyls.diagnostics_owner);
     assert_eq!(rubyls.extensions, ["rb"]);
     assert_eq!(rubyls.expect_version, "0.26.11");
+    // Rank 14 (next20-20261201): julia-lsp owns .jl
+    // diagnostics (syntax_errors class, source
+    // JuliaSyntax.jl, measured at the gate). The pin is
+    // the pinned runtime's verbatim `julia --version`
+    // line, answered by the wrapper. The server publishes
+    // empty diagnostics explicitly for clean files, so
+    // the stanza carries NO no_publish_means_empty_ms
+    // opt-in (see stanza header).
+    let julials = config
+        .server_by_id("julia-lsp")
+        .expect("julia-lsp stanza present");
+    assert!(julials.diagnostics_owner);
+    assert_eq!(julials.extensions, ["jl"]);
+    assert_eq!(julials.expect_version, "julia version 1.13.4");
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---

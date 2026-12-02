@@ -3805,3 +3805,71 @@ language_ids = { rb = "ruby" }
 readiness = "immediate"
 diagnostics_owner = true
 env = { GEM_HOME = "/home/phaedrus/.local/share/theodolite/ruby-lsp", GEM_PATH = "/home/phaedrus/.local/share/theodolite/ruby-lsp", PATH = "/home/phaedrus/.local/share/theodolite/ruby-lsp/bin:/usr/local/bin:/usr/bin:/bin" }
+
+# --- Julia: LanguageServer.jl 6.0.1 on Julia 1.13.4
+# (julia-vscode/LanguageServer.jl, MIT; Julia 1.13.4 is the
+# current stable release, 2026-11-13; official linux x86_64
+# tarball julia-1.13.4-linux-x86_64.tar.gz, sha256
+# cf1658f13b91facccd57d41464d7125a0e48a1d24f49062d71532d04d4ec4130
+# -- verified against the upstream-published combined checksums
+# file (julialang-s3 bin/checksums/julia-1.13.4.sha256) at
+# install; installed at ~/.local/share/theodolite/julia/,
+# bin/julia sha256
+# 43613f711868069fa3603cdef76d4f9c235a9f5dfe7ffd3156793d9993c7e506,
+# installed 2026-12-01). SERVER ENV: pinned project at
+# ~/.local/share/theodolite/julia-ls-env/ -- LanguageServer
+# 6.0.1 resolved 2026-12-01 (Manifest pins include CSTParser
+# 3.5.1, JSONRPC 3.1.1, JuliaWorkspaces 13.5.0), precompiled
+# at install; JULIA_DEPOT_PATH is pinned inside the install
+# tree (~/.local/share/theodolite/julia-depot/) by the wrapper
+# so nothing writes to ~/.julia uncontrolled.
+# LAUNCH: through the wrapper
+# ~/.local/share/theodolite/bin/julia-lsp, which answers the
+# probe by exec'ing the pinned runtime (`julia --version` is
+# a real exit path) and execs julia --project=<env>
+# --startup-file=no --history-file=no -e '<run snippet>'.
+# SNIPPET DIVERGENCE (measured 2026-12-01): LanguageServer
+# 6.x changed LanguageServerInstance -- its 4th positional
+# argument is now an error-handler function, not a depot
+# path, and the runlinter field no longer exists; diver's
+# lsp/julia_ls.lua snippet (4-arg + runlinter, written for
+# the old API) dies with a MethodError on 6.0.1
+# (reproduced). The wrapper uses the 6.x 3-arg constructor;
+# its project_path resolution (JULIA_PROJECT / current
+# project) mirrors diver. Diver's filetypes { 'julia' } is
+# mirrored by the bridge's extension routing and its
+# root_markers { 'Project.toml', 'JuliaProject.toml' } are
+# the workspace roots the server indexes; diver's on_attach
+# JuliaEnvHere command is editor UX with no bridge
+# expression.
+# PROBE PIN: `julia --version` prints "julia version 1.13.4"
+# verbatim -- expect_version is that line.
+# Measured (raw LSP, 2026-12-01, two runs): initialize
+# answered at 116 s and 190 s (serverInfo is null -- 6.x
+# announces none); a planted syntax-error fixture (unclosed
+# paren + `result = = 42`) published exactly 3 diagnostics,
+# code "syntax_errors", source "JuliaSyntax.jl", at 253 s
+# from process start / 63 s from didOpen; a clean workspace
+# file received an explicit empty publish in the same sweep,
+# so no_publish_means_empty_ms is NOT set -- silence is not
+# this server's clean signal, the empty publish is. An
+# undefined-variable fixture produced NO diagnostic (the 6.x
+# linter does not flag an unresolvable reference inside a
+# function body), so syntax errors are the honest control.
+# First-publish latency is large but fits the global
+# ready_timeout_ms = 300000 with thin headroom (253 s worst
+# measured); readiness first-response (serve-d precedent:
+# the handshake completes, indexing churn follows, a real
+# request succeeding is the honest ready signal). No checker
+# owns .jl, so this server is diagnostics_owner.
+[[server]]
+id = "julia-lsp"
+binary = "/home/phaedrus/.local/share/theodolite/bin/julia-lsp"
+version_probe = ["--version"]
+expect_version = "julia version 1.13.4"
+languages = ["julia"]
+extensions = ["jl"]
+language_ids = { jl = "julia" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/home/phaedrus/.local/share/theodolite/julia/bin:/usr/local/bin:/usr/bin:/bin" }
