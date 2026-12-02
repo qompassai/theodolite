@@ -919,12 +919,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next20-20261201 rank 15: +vue-language-server server;
 /// and at next20-20261201 rank 8: +sourcekit-lsp server;
 /// and at theodolite-next20-20261201 rank 2: +prisma-language-server server;
-/// and at next20-20261201 rank 3: +graphql-lsp server.)
+/// and at next20-20261201 rank 3: +graphql-lsp server;
+/// and at next20-20261201 rank 12: +atlas-ls server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 68);
+    assert_eq!(config.servers.len(), 69);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1252,6 +1253,27 @@ fn deployed_bridge_toml_shape_loads() {
     assert!(graphqlls.diagnostics_owner);
     assert_eq!(graphqlls.extensions, ["graphql", "gql"]);
     assert_eq!(graphqlls.expect_version, "4.0.1");
+    // Rank 12 (next20-20261201): atlas-ls owns the suffixed
+    // Atlas schema extensions (planted invalid-attribute
+    // diagnostic, source "AtlasHCL", no code field, measured
+    // at the gate). The pin is the binary's verbatim
+    // two-line `atlas version` output. Plain .hcl is
+    // deliberately NOT claimed (terraform-ls owns it); the
+    // suffixed claims load today but extension routing is
+    // final-extension-only, so suffix delivery is the named
+    // bridge remainder (see stanza header).
+    let atlasls = config
+        .server_by_id("atlas-ls")
+        .expect("atlas-ls stanza present");
+    assert!(atlasls.diagnostics_owner);
+    assert_eq!(
+        atlasls.extensions,
+        ["pg.hcl", "my.hcl", "lt.hcl", "sqlite.hcl", "ch.hcl", "clickhouse.hcl", "ms.hcl", "rs.hcl", "redshift.hcl"]
+    );
+    assert_eq!(
+        atlasls.expect_version,
+        "atlas version v1.4.0\nhttps://github.com/ariga/atlas/releases/tag/v1.4.0"
+    );
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---

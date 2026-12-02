@@ -3419,3 +3419,89 @@ language_ids = { graphql = "graphql", gql = "graphql" }
 readiness = "immediate"
 diagnostics_owner = true
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+# --- Atlas schema HCL: Atlas CLI 1.4.0 (ariga/atlas; the
+# repo's open-source core is Apache-2.0, but the distributed
+# CLI binary is under the Ariga End User License Agreement --
+# measured: `atlas license` prints exactly that -- with
+# community and licensed feature tiers; this stanza claims
+# ONLY the unlicensed, connection-free language-server
+# surface measured below, nothing that needs an Atlas login
+# or a live database). Upstream stable release v1.4.0,
+# 2026-11-17; official binary atlas-linux-amd64-v1.4.0 from
+# atlasbinaries.com (the atlasgo.sh installer's server of
+# record; release.ariga.io is its fallback and redirects
+# there starting December 2026), sha256
+# cc1ee303923d27044316b0ecb7d506ffc564f52dd8f969c71646357dbad3837b
+# -- verified against the upstream-published .sha256 file at
+# install. The artifact IS the raw binary (no archive), so
+# the binary sha256 is the same value. Installed at
+# ~/.local/share/theodolite/atlas/atlas, installed
+# 2026-12-01. The system /usr/local/bin/atlas (v0.38.1
+# canary, root-controlled) was NOT used: canary channel, it
+# would move the pin silently.
+# SERVER IDENTITY: there is no current standalone atlas-ls
+# binary route -- the historical separate atlas-ls download
+# (release.ariga.io/atlas-ls/, launched `atlas-ls serve`)
+# was last modified 2024-05-31 and is stale. The live server
+# is a subcommand of the Atlas CLI itself: `atlas tool lsp
+# --stdio` (measured: `atlas tool lsp --help` shows --stdio
+# default true). Diver interplay: lsp/atlas_ls.lua cmd =
+# { 'atlas', 'tool', 'lsp', '--stdio' }, filetypes
+# { 'atlas-*' }, root_markers { 'atlas.hcl' } -- mirrored.
+# PROBE PIN: `atlas version` on stdout (env-cleared) prints
+# exactly two lines, "atlas version v1.4.0" and the release
+# URL; expect_version is that output verbatim (trimmed),
+# newline carried as an escape (protols precedent).
+# Measured (raw LSP, 2026-12-01): serverInfo name
+# "atlashcl-ls", version "v1.4.0"; capabilities include
+# completion, hover, definition, references, document
+# symbols and formatting. POSITIVE CONTROL: schema.pg.hcl
+# carrying a planted invalid attribute
+# (bogus_attribute_xyz inside a table block) publishes
+# exactly 1 diagnostic, severity 1, source "AtlasHCL",
+# message "Unexpected attribute: An attribute named
+# \"bogus_attribute_xyz\" is not expected here" -- the
+# diagnostic carries NO code field. A clean file publishes
+# an explicit EMPTY publishDiagnostics (not silence), so
+# no no_publish_means_empty_ms opt-in is needed. NOT
+# claimed: a planted bogus column TYPE name published
+# empty -- type-name validation is not performed by the
+# connection-free surface; schema-aware features needing
+# a live database are out (postgres precedent).
+# LANGUAGE ID IS LOAD-BEARING (measured): didOpen with
+# languageId "hcl" yields only module-level empty
+# publishes and the files are never validated; with
+# "atlas-schema-postgresql" the same files are validated.
+# Hence language_ids map each suffixed extension to its
+# atlas-* id (diver/lspconfig vocabulary).
+# ROUTING GAP -- NAMED REMAINDER: Atlas schema files are
+# SUFFIXED patterns (*.pg.hcl, *.my.hcl, ...), and this
+# stanza claims exactly those suffixes so plain .hcl stays
+# terraform-ls's (rank 9). But bridge routing today is an
+# exact FINAL-extension match: server_for_extension
+# compares one extension string, and every caller derives
+# it from Path::extension() (session probe scan, didOpen,
+# checker owner lookup), which yields only "hcl" for
+# schema.pg.hcl. The suffixed claims therefore load and
+# are reachable by explicit server id, but extension
+# routing cannot yet deliver suffixed files to this
+# stanza; the atlas.hcl project file itself is likewise
+# unclaimed. Remainder: suffix-aware routing in the
+# bridge (multi-part extension derivation at the
+# Path::extension() call sites) -- a bridge change, not
+# this stanza. No checker owns these suffixes, so this
+# server is diagnostics_owner for its claim. Readiness
+# immediate: publishes land after didOpen with no build
+# or connection step.
+[[server]]
+id = "atlas-ls"
+binary = "/home/phaedrus/.local/share/theodolite/atlas/atlas"
+args = ["tool", "lsp", "--stdio"]
+version_probe = ["version"]
+expect_version = "atlas version v1.4.0\nhttps://github.com/ariga/atlas/releases/tag/v1.4.0"
+languages = ["atlas-schema-postgresql", "atlas-schema-mysql", "atlas-schema-sqlite", "atlas-schema-clickhouse", "atlas-schema-mssql", "atlas-schema-redshift"]
+extensions = ["pg.hcl", "my.hcl", "lt.hcl", "sqlite.hcl", "ch.hcl", "clickhouse.hcl", "ms.hcl", "rs.hcl", "redshift.hcl"]
+language_ids = { "pg.hcl" = "atlas-schema-postgresql", "my.hcl" = "atlas-schema-mysql", "lt.hcl" = "atlas-schema-sqlite", "sqlite.hcl" = "atlas-schema-sqlite", "ch.hcl" = "atlas-schema-clickhouse", "clickhouse.hcl" = "atlas-schema-clickhouse", "ms.hcl" = "atlas-schema-mssql", "rs.hcl" = "atlas-schema-redshift", "redshift.hcl" = "atlas-schema-redshift" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/home/phaedrus/.local/share/theodolite/atlas:/usr/local/bin:/usr/bin:/bin" }
