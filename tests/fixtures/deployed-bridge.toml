@@ -3292,3 +3292,62 @@ language_ids = { swift = "swift" }
 readiness = "immediate"
 diagnostics_owner = true
 env = { PATH = "/home/phaedrus/.local/share/theodolite/swift/swift-6.4.3-RELEASE-ubuntu24.04/usr/bin:/usr/local/bin:/usr/bin:/bin" }
+
+# --- Prisma: prisma-language-server 31.13.0 (prisma/language-tools,
+# Apache-2.0; npm package @prisma/language-server 31.13.0 -- the
+# unscoped name "prisma-language-server" is NOT published (npm
+# view returns 404, verified 2026-12-01); the published package's
+# bin is named prisma-language-server, dist/bin.js. Tarball
+# language-server-31.13.0.tgz sha256
+# 4fa2253631a39393ca78c67341df64cc2dc5788b2ba72b301a069bf98df9d53e
+# (sha1 1fa2ff838f04d36eae94bcd71c817f1fcc5852bc, matching the
+# registry dist.shasum); npm-installed pinned --save-exact into
+# ~/.local/share/theodolite/prisma-language-server/, installed
+# entry node_modules/@prisma/language-server/dist/bin.js sha256
+# 76cc800030c262da908d39a1f63f2af0e87dad3e0e82f7e37bec4dffc0144c40,
+# installed 2026-12-01). DETERMINATION (next20 rank 2): the
+# first-party Prisma server from prisma/language-tools is the
+# only Prisma schema server of standing -- it is the server
+# every editor registry drives. LAUNCH: the bin is a Node JS
+# entry (#!/usr/bin/env node, needs node >=20; primo node
+# v22.23.5) serving only with --stdio and with NO --version
+# exit path (measured: --version hangs starting the server),
+# so the stanza binary is the bin/prisma-lsp wrapper (svelte
+# precedent), which answers the probe from the installed
+# package version and execs the installed bin with --stdio.
+# Diver interplay: lsp/prisma_ls.lua cmd =
+# { 'prisma-language-server', '--stdio' }, filetypes
+# { 'prisma' }, root_markers { '.git', 'package.json' } --
+# mirrored. Diver's settings prisma.prismaFmtBinPath = ''
+# (empty = server default formatter path) is not carried:
+# the bridge expresses no per-server settings here and the
+# empty value is the default anyway. PROBE PIN: the wrapper
+# answers --version with "prisma-language-server 31.13.0"
+# (kotlin/svelte precedent) -- expect_version is that line
+# verbatim (trimmed), per the bridge probe contract.
+# Measured (raw LSP, 2026-12-01): initialize returns
+# capabilities only (no serverInfo); a planted bad model
+# field type (email NotAType) in an isolated schema folder
+# publishes exactly 1 diagnostic, NO code field, source
+# "Prisma", severity 1, message "Type \"NotAType\" is neither
+# a built-in type, nor refers to another model, composite
+# type, or enum." A clean file publishes an EMPTY diagnostics
+# array explicitly, so no no_publish_means_empty_ms opt-in
+# is needed. Note: the server aggregates every .prisma file
+# in a folder into one schema (multi-file schema behaviour,
+# measured -- duplicate-definition diagnostics when two full
+# schemas share a folder); fixtures must isolate schemas per
+# folder. No checker owns .prisma, so this server is
+# diagnostics_owner. Readiness immediate: publishes land on
+# open without a build step.
+[[server]]
+id = "prisma-language-server"
+binary = "/home/phaedrus/.local/share/theodolite/bin/prisma-lsp"
+version_probe = ["--version"]
+expect_version = "prisma-language-server 31.13.0"
+languages = ["prisma"]
+extensions = ["prisma"]
+language_ids = { prisma = "prisma" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }

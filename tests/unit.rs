@@ -917,12 +917,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next20-20261201 rank 16: +mdx-language-server server;
 /// and at next20-20261201 rank 13: +air server;
 /// and at next20-20261201 rank 15: +vue-language-server server;
-/// and at next20-20261201 rank 8: +sourcekit-lsp server.)
+/// and at next20-20261201 rank 8: +sourcekit-lsp server;
+/// and at theodolite-next20-20261201 rank 2: +prisma-language-server server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 66);
+    assert_eq!(config.servers.len(), 67);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1224,6 +1225,19 @@ fn deployed_bridge_toml_shape_loads() {
         skls.expect_version,
         "Swift version 6.4.3 (swift-6.4.3-RELEASE)"
     );
+    // Rank 2 (theodolite-next20-20261201): prisma-language-server
+    // owns .prisma diagnostics (source "Prisma", no code field,
+    // measured at the gate). The pin is the wrapper-answered
+    // probe line (the server has no --version exit path; see
+    // stanza header). A clean file publishes an empty
+    // diagnostics array explicitly, so the stanza carries no
+    // no_publish_means_empty_ms opt-in.
+    let prismals = config
+        .server_by_id("prisma-language-server")
+        .expect("prisma-language-server stanza present");
+    assert!(prismals.diagnostics_owner);
+    assert_eq!(prismals.extensions, ["prisma"]);
+    assert_eq!(prismals.expect_version, "prisma-language-server 31.13.0");
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---
