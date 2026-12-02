@@ -3223,3 +3223,72 @@ language_ids = { vue = "vue" }
 readiness = "immediate"
 diagnostics_owner = true
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+# --- Swift: sourcekit-lsp, Swift 6.4.3 (swiftlang,
+# Apache-2.0; upstream stable release 6.4.3, 2026-11-20;
+# official swift.org tarball
+# swift-6.4.3-RELEASE-ubuntu24.04.tar.gz from
+# download.swift.org/swift-6.4.3-release/ubuntu2404/,
+# sha256
+# 9456e95bcbf73849dde44c90e94c6e4f747f72b35f70891eb7ea8562a2aea202
+# (upstream publishes a GPG .sig beside the tarball, no
+# .sha256sum; the digest here is the measured download hash,
+# recorded at install); installed toolchain at
+# ~/.local/share/theodolite/swift/
+# swift-6.4.3-RELEASE-ubuntu24.04/, usr/bin/sourcekit-lsp
+# sha256
+# fa454408603d5bc4f3ae671d2803e600c70b4a8498907bc9fb327747ff5fac68,
+# installed 2026-12-01; tarball deleted after verified
+# extraction). DETERMINATION (next20 rank 8): sourcekit-lsp
+# is the Swift toolchain's own language server, the only
+# Swift server of standing. PLATFORM: primo is Arch; the
+# published builds target Ubuntu/Debian/CentOS/Amazon
+# Linux -- the Ubuntu 24.04 build was picked as closest and
+# TESTED: ldd resolves everything except libncurses.so.6
+# (Arch ships only the wide libncursesw.so.6), so the
+# toolchain does NOT run bare (loader rc=127); a compat
+# symlink libncurses.so.6 -> /usr/lib/libncursesw.so.6 in
+# ~/.local/share/theodolite/swift/compat/, put on
+# LD_LIBRARY_PATH by the wrapper, cures it (measured:
+# `swift --version` and the LSP session below both run).
+# LAUNCH/PROBE: sourcekit-lsp has no --version exit path
+# (measured: exits 64, "Unknown option '--version'"), so
+# the wrapper ~/.local/share/theodolite/bin/sourcekit-lsp
+# answers the probe itself with the pinned toolchain
+# version string -- the verbatim first line of
+# `swift --version` -- and execs the real binary with the
+# compat LD_LIBRARY_PATH (kotlin-lsp precedent).
+# expect_version is that line verbatim (trimmed).
+# Diver interplay: lsp/sourcekit_ls.lua cmd =
+# { 'sourcekit-lsp' }, filetypes { 'c', 'cpp', 'objc',
+# 'objcpp', 'swift' }, root_markers { 'buildServer.json',
+# '*.xcodeproj', '*.xcworkspace', 'compile_commands.json',
+# 'Package.swift', '.git' }, get_language_id maps objc ->
+# objective-c, objcpp -> objective-cpp. The bridge stanza
+# claims ONLY swift: the C-family filetypes are already
+# owned by the clangd stanzas and the bridge cannot
+# express diver's per-filetype language-id remap or its
+# diagnostic/didChangeWatchedFiles capability postures;
+# those stay diver-side. Measured (raw LSP, 2026-12-01):
+# initialize returns no serverInfo; a planted type error
+# (`let x: Int = "hello"`) in a Package.swift package
+# publishes exactly 1 diagnostic, source "SourceKit", NO
+# code field, message "Cannot convert value of type
+# 'String' to specified type 'Int'"; a clean standalone
+# .swift file outside any package publishes an EMPTY
+# diagnostics array (measured, 90 s window) -- so a
+# Package.swift root is NOT required connection-free and
+# no no_publish_means_empty_ms opt-in is needed. No
+# checker owns .swift, so this server is
+# diagnostics_owner. Readiness immediate: publishes land
+# on open without a build step.
+[[server]]
+id = "sourcekit-lsp"
+binary = "/home/phaedrus/.local/share/theodolite/bin/sourcekit-lsp"
+version_probe = ["--version"]
+expect_version = "Swift version 6.4.3 (swift-6.4.3-RELEASE)"
+languages = ["swift"]
+extensions = ["swift"]
+language_ids = { swift = "swift" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/home/phaedrus/.local/share/theodolite/swift/swift-6.4.3-RELEASE-ubuntu24.04/usr/bin:/usr/local/bin:/usr/bin:/bin" }

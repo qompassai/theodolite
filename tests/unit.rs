@@ -916,12 +916,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next20-20261201 rank 19: +regal server;
 /// and at next20-20261201 rank 16: +mdx-language-server server;
 /// and at next20-20261201 rank 13: +air server;
-/// and at next20-20261201 rank 15: +vue-language-server server.)
+/// and at next20-20261201 rank 15: +vue-language-server server;
+/// and at next20-20261201 rank 8: +sourcekit-lsp server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 65);
+    assert_eq!(config.servers.len(), 66);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1206,6 +1207,23 @@ fn deployed_bridge_toml_shape_loads() {
     assert!(vuels.diagnostics_owner);
     assert_eq!(vuels.extensions, ["vue"]);
     assert_eq!(vuels.expect_version, "3.3.14");
+    // Rank 8 (next20-20261201): sourcekit-lsp owns .swift
+    // diagnostics (SourceKit source, no code field,
+    // measured at the gate). The pin is the wrapper's
+    // probe answer: the verbatim first line of the Swift
+    // 6.4.3 toolchain's `swift --version` (the server
+    // itself has no --version exit path; see stanza
+    // header). A clean file publishes an empty array, so
+    // the stanza carries no no_publish_means_empty_ms.
+    let skls = config
+        .server_by_id("sourcekit-lsp")
+        .expect("sourcekit-lsp stanza present");
+    assert!(skls.diagnostics_owner);
+    assert_eq!(skls.extensions, ["swift"]);
+    assert_eq!(
+        skls.expect_version,
+        "Swift version 6.4.3 (swift-6.4.3-RELEASE)"
+    );
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---
