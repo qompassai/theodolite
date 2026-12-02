@@ -913,12 +913,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at theodolite-next20-20261201 rank 5: +elixir-lsp server;
 /// and at next20-20261201 rank 18: +nginx-language-server server;
 /// and at next20-20261201 rank 17: +tinymist server;
-/// and at next20-20261201 rank 19: +regal server.)
+/// and at next20-20261201 rank 19: +regal server;
+/// and at next20-20261201 rank 16: +mdx-language-server server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 62);
+    assert_eq!(config.servers.len(), 63);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1167,6 +1168,20 @@ fn deployed_bridge_toml_shape_loads() {
     assert!(regal.diagnostics_owner);
     assert_eq!(regal.extensions, ["rego"]);
     assert_eq!(regal.expect_version, "regal 0.43.0");
+    // Rank 16 (next20-20261201): mdx-language-server owns
+    // .mdx diagnostics (micromark-extension-mdx-expression
+    // class, measured at the gate). The pin is the probe
+    // wrapper's verbatim line (the bin has no --version exit
+    // path). An opened clean file publishes an empty array
+    // under this server, so the stanza carries no
+    // no_publish_means_empty_ms opt-in (see stanza header).
+    // .md is NOT claimed -- marksman keeps it.
+    let mdxls = config
+        .server_by_id("mdx-language-server")
+        .expect("mdx-language-server stanza present");
+    assert!(mdxls.diagnostics_owner);
+    assert_eq!(mdxls.extensions, ["mdx"]);
+    assert_eq!(mdxls.expect_version, "mdx-language-server 0.6.4");
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---

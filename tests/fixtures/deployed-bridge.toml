@@ -3018,3 +3018,70 @@ language_ids = { rego = "rego" }
 readiness = "immediate"
 diagnostics_owner = true
 env = { PATH = "/home/phaedrus/.local/share/theodolite/regal:/usr/local/bin:/usr/bin:/bin" }
+
+# --- MDX: mdx-language-server 0.6.4 (mdx-js/mdx-analyzer,
+# MIT; npm package @mdx-js/language-server 0.6.4, bin
+# mdx-language-server at packages/language-server in the
+# monorepo; latest stable as of 2026-12-01, installed
+# 2026-12-01 via npm install --save-exact into
+# ~/.local/share/theodolite/mdx-language-server/). Via probe
+# wrapper (svelte-lsp precedent): the bin has no --version
+# exit path -- bare and --version invocations both die in
+# createConnection ("Connection input stream is not set"),
+# measured at install -- so the wrapper answers --version
+# from the pinned package version and execs the server with
+# --stdio. PROBE PIN: wrapper prints exactly
+# "mdx-language-server 0.6.4" (verbatim, trimmed).
+# DETERMINATION: mdx-analyzer is the MDX project's own
+# language server (the server behind vscode-mdx), built on
+# Volar; the only MDX server of standing. Diver enables
+# mdxana_ls -- demand of record (next-20 determination
+# rank 16).
+# TSDK LAW (measured, isolated 2026-12-01): the server
+# publishes NOTHING -- no diagnostics for a planted error,
+# no empty publish for a clean file -- unless initialize
+# carries initializationOptions typescript.tsdk. With the
+# tsdk pin (and no other fixture requirements: no
+# package.json, no tsconfig, no remark config in the root)
+# the planted control publishes. The bridge stanza is
+# static, so it pins the npm-global TypeScript
+# (/usr/lib/node_modules/typescript/lib, tsserverlibrary.js
+# verified present 2026-12-01) -- the astro stanza's pin and
+# the endpoint Diver's chain resolves to (Diver's literal
+# tsdk string carries a stray leading space; not copied).
+# Diver interplay: lsp/mdxana_ls.lua cmd =
+# { 'mdx-language-server', '--stdio' }, filetypes { 'mdx' },
+# init_options typescript { enabled = true, tsdk = ... },
+# root_markers { 'package.json', 'package.jsonc' } -- cmd,
+# filetype and the tsdk init option mirrored. NOT carried:
+# Diver's settings.mdx.validate link-validation block
+# (editor-UX validation tuning; the server runs its
+# defaults), its trace settings, and its prettierd/biome
+# BufWritePre format-on-save autocmds (editor behaviour,
+# not a server surface).
+# Measured (raw LSP, 2026-12-01): a minimal .mdx fixture
+# with a planted broken JSX expression ({1 + }) publishes
+# exactly 1 diagnostic, severity 1, source "MDX", code
+# "micromark-extension-mdx-expression:acorn" ("Could not
+# parse expression with acorn"). An opened clean .mdx file
+# publishes an EMPTY diagnostics array in the same session,
+# so no no_publish_means_empty_ms opt-in is needed.
+# OVERLAP: marksman already routes .mdx as a non-owner
+# semantics server and markdownlint-cli2-check claims .mdx
+# as a checker; this stanza claims .mdx ONLY (never .md,
+# which stays marksman's) and is its diagnostics owner --
+# the jedi/basedpyright shared-extension shape.
+# Readiness immediate: publishes land on open without a
+# build step.
+[[server]]
+id = "mdx-language-server"
+binary = "/home/phaedrus/.local/share/theodolite/bin/mdx-lsp"
+version_probe = ["--version"]
+expect_version = "mdx-language-server 0.6.4"
+languages = ["mdx"]
+extensions = ["mdx"]
+language_ids = { mdx = "mdx" }
+readiness = "immediate"
+diagnostics_owner = true
+initialization_options = { typescript = { tsdk = "/usr/lib/node_modules/typescript/lib" } }
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
