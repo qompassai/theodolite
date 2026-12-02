@@ -924,12 +924,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next20-20261201 rank 1: +sqls server;
 /// and at theodolite-next20-20261201 rank 10: +cypher-language-server server;
 /// and at next20-20261201 rank 7: +ruby-lsp server;
-/// and at next20-20261201 rank 14: +julia-lsp server.)
+/// and at next20-20261201 rank 14: +julia-lsp server;
+/// and at theodolite-next20-20261201 rank 20 cure: +dbt-ls server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 73);
+    assert_eq!(config.servers.len(), 74);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1361,6 +1362,166 @@ fn deployed_bridge_toml_shape_loads() {
     assert!(julials.diagnostics_owner);
     assert_eq!(julials.extensions, ["jl"]);
     assert_eq!(julials.expect_version, "julia version 1.13.4");
+    // Rank 20 cure (theodolite-next20-20261201): dbt-ls is
+    // the fleet's first project-scoped server claim. Its
+    // only claimable keys (extension sql, language id sql)
+    // are identical to postgres's, so the stanza scopes the
+    // claim with root_markers = ["dbt_project.yml"] — the
+    // ServerEntry field this cure added. Measured at the
+    // gate (raw LSP + live bridge): inside a dbt project it
+    // publishes the unknown-ref class connection-free;
+    // outside a project it publishes nothing, and path
+    // routing must not hand it the file (asserted below).
+    // diagnostics_owner stays false: .sql gate diagnostics
+    // remain postgres-language-server's parse class.
+    let dbtls = config
+        .server_by_id("dbt-ls")
+        .expect("dbt-ls stanza present");
+    assert!(!dbtls.diagnostics_owner);
+    assert_eq!(dbtls.extensions, ["sql"]);
+    assert_eq!(
+        dbtls.language_ids.get("sql").map(String::as_str),
+        Some("sql")
+    );
+    assert_eq!(dbtls.root_markers, ["dbt_project.yml"]);
+    assert_eq!(dbtls.args, ["--schema-sources", "config,catalog"]);
+    assert_eq!(dbtls.expect_version, "dbt-ls 0.4.4");
+    // It is the only scoped stanza in the deployed shape:
+    // every other server's claim is unscoped, exactly as
+    // before the field existed.
+    assert_eq!(
+        config
+            .servers
+            .iter()
+            .filter(|entry| !entry.root_markers.is_empty())
+            .count(),
+        1
+    );
+    // Positive controls, both directions, at routing level:
+    // a .sql file under a directory carrying dbt_project.yml
+    // routes to dbt-ls; the same file outside a project does
+    // NOT route to dbt-ls — it falls back to the unscoped
+    // sql claimants, whose postgres/sqls ambiguity still
+    // refuses bare routing and names the explicit-name rule.
+    let project = temp_dir("cfg-dbt-project");
+    std::fs::write(project.join("dbt_project.yml"), "name: fixture\n").expect("write marker");
+    let models = project.join("models");
+    std::fs::create_dir_all(&models).expect("create models dir");
+    let in_project = models.join("model.sql");
+    std::fs::write(&in_project, "select 1\n").expect("write model");
+    assert_eq!(
+        config
+            .server_for_path(&in_project)
+            .expect("in-project sql routes")
+            .id,
+        "dbt-ls"
+    );
+    let outside = temp_dir("cfg-dbt-outside");
+    let out_file = outside.join("model.sql");
+    std::fs::write(&out_file, "select 1\n").expect("write outside model");
+    match config.server_for_path(&out_file) {
+        Err(error) => {
+            assert!(
+                format!("{error}").contains("name a server"),
+                "outside-project sql keeps the ambiguity refusal: {error}"
+            );
+        }
+        Ok(entry) => panic!(
+            "outside-project sql must not route to a scoped or guessed server, got {}",
+            entry.id
+        ),
+    }
+    // Planted regression control: an unscoped single claimant
+    // resolves through server_for_path exactly as it did
+    // through server_for_extension before the cure.
+    let jl_file = outside.join("x.jl");
+    std::fs::write(&jl_file, "x = 1\n").expect("write jl file");
+    assert_eq!(
+        config.server_for_path(&jl_file).expect("jl routes").id,
+        "julia-lsp"
+    );
+}
+
+// --- Server root markers (next20-20261201 rank 20 cure) -----------
+
+const SCOPED_SERVER: &str = r#"
+[[server]]
+id = "scoped-fake"
+binary = "/bin/true"
+version_probe = ["--version"]
+expect_version = "true 1.0"
+languages = ["rust"]
+extensions = ["rs"]
+root_markers = ["dbt_project.yml"]
+readiness = "immediate"
+"#;
+
+#[test]
+fn config_server_root_markers_default_empty_and_load_when_declared() {
+    // Absent the key, the claim is unscoped: the entry parses
+    // with an empty marker list and behaves as before the
+    // field existed.
+    let dir = temp_dir("cfg-scope-default");
+    let config = Config::load(&write_config(&dir, VALID_SERVER)).expect("default loads");
+    assert!(config.servers[0].root_markers.is_empty());
+    // Declared, the markers land on the entry verbatim.
+    let dir = temp_dir("cfg-scope-declared");
+    let config = Config::load(&write_config(&dir, SCOPED_SERVER)).expect("scoped loads");
+    assert_eq!(config.servers[0].root_markers, ["dbt_project.yml"]);
+}
+
+#[test]
+fn config_server_root_marker_escapes_are_rejected() {
+    // A marker is a name inside a directory on the walk:
+    // absolute paths and `..` escapes are config refusals,
+    // never silently-scoped claims (the checker rule, carried
+    // to servers unchanged).
+    for marker in ["/abs/dbt_project.yml", "../dbt_project.yml", ""] {
+        let body = SCOPED_SERVER.replace("dbt_project.yml", marker);
+        assert_config_invalid("cfg-scope-escape", &body);
+    }
+}
+
+#[test]
+fn server_for_path_scoped_claim_wins_only_inside_its_project() {
+    // One unscoped claimant (VALID_SERVER) and one scoped
+    // claimant (SCOPED_SERVER) over the same extension.
+    let dir = temp_dir("cfg-scope-route");
+    let body = format!("{VALID_SERVER}{SCOPED_SERVER}");
+    let config = Config::load(&write_config(&dir, &body)).expect("pair loads");
+    // Inside the project the scoped claim wins.
+    let project = temp_dir("cfg-scope-proj");
+    std::fs::write(project.join("dbt_project.yml"), "name: fixture\n").expect("write marker");
+    let nested = project.join("models").join("deep");
+    std::fs::create_dir_all(&nested).expect("create nested dirs");
+    let inside = nested.join("x.rs");
+    std::fs::write(&inside, "fn main() {}\n").expect("write inside file");
+    assert_eq!(
+        config.server_for_path(&inside).expect("inside routes").id,
+        "scoped-fake"
+    );
+    // Outside it, the scoped claim does not exist and the
+    // unscoped claimant resolves exactly as extension routing
+    // always has.
+    let outside = temp_dir("cfg-scope-out");
+    let out_file = outside.join("x.rs");
+    std::fs::write(&out_file, "fn main() {}\n").expect("write outside file");
+    assert_eq!(
+        config
+            .server_for_path(&out_file)
+            .expect("outside routes")
+            .id,
+        "fake"
+    );
+    // Extension-only routing itself is untouched by the cure:
+    // it still sees both claimants and refuses to guess.
+    match config.server_for_extension("rs") {
+        Err(error) => assert!(
+            format!("{error}").contains("name a server"),
+            "extension ambiguity refusal unchanged: {error}"
+        ),
+        Ok(entry) => panic!("extension routing must stay ambiguous, got {}", entry.id),
+    }
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---

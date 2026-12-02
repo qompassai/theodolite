@@ -3873,3 +3873,55 @@ language_ids = { jl = "julia" }
 readiness = "first-response"
 diagnostics_owner = true
 env = { PATH = "/home/phaedrus/.local/share/theodolite/julia/bin:/usr/local/bin:/usr/bin:/bin" }
+
+# --- dbt: dbt-ls 0.4.4 (theodolite-next20-20261201 rank 20,
+# remainder cured 2026-12-01; upstream dbt-ls, Python package
+# dbt_ls, installed 2026-12-01 via pip into the pinned venv
+# ~/.local/share/theodolite/dbt-ls/venv; dbt_ls-0.4.4.dist-info
+# is the version of record).
+# PROJECT-SCOPED CLAIM — the reason this route waited on a
+# bridge change: dbt-ls's only claimable keys (extension
+# "sql", language id "sql") are identical to
+# postgres-language-server's, and before this cure
+# ServerEntry had no project scoping, so an honest stanza
+# could not be expressed. The cure adds optional
+# root_markers to ServerEntry with marker-aware path
+# resolution (Config::server_for_path): this stanza claims
+# a .sql file only when dbt_project.yml exists in the
+# file's directory or an ancestor of it (bounded walk).
+# MEASURED CLAIM (raw LSP, 2026-12-01, reproduced at the
+# cure gate): inside a dbt project, with
+# --schema-sources config,catalog (never connects to a
+# warehouse), a model carrying {{ ref('no_such_model') }}
+# publishes exactly one diagnostic, code "unknown-ref",
+# source "dbt-ls"; the undeclared-source class rides the
+# same channel. Outside a project the same file publishes
+# NOTHING at all — silence there is the absence of a claim,
+# so no_publish_means_empty_ms is NOT set, and
+# diagnostics_owner stays false (.sql gate diagnostics
+# remain postgres-language-server's parse class; dbt-ls is
+# reached by explicit name or by scoped path routing).
+# WRAPPER (bin/dbt-lsp, live install, prisma-lsp
+# precedent): dbt-ls has no --version exit path — any argv
+# is a connection attempt and --version dies "unrecognized
+# arguments" after printing a banner — so the wrapper
+# answers the probe from the installed package version:
+# "dbt-ls 0.4.4". Otherwise it execs the pinned venv binary
+# with --stdio and forwards the bridge's args verbatim.
+# Readiness first-response: the initialize handshake
+# completes while the project load runs; the first real
+# answered request is the honest ready signal (elixir-ls /
+# julia-lsp precedent for warm-init servers).
+[[server]]
+id = "dbt-ls"
+binary = "/home/phaedrus/.local/share/theodolite/bin/dbt-lsp"
+args = ["--schema-sources", "config,catalog"]
+version_probe = ["--version"]
+expect_version = "dbt-ls 0.4.4"
+languages = ["sql"]
+extensions = ["sql"]
+language_ids = { sql = "sql" }
+root_markers = ["dbt_project.yml"]
+readiness = "first-response"
+diagnostics_owner = false
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }

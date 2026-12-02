@@ -90,6 +90,16 @@ pub struct ServerEntry {
     pub extensions: Vec<String>,
     /// Extension -> language id, the didOpen authority (SPEC §3.5).
     pub language_ids: BTreeMap<String, String>,
+    /// Relative names marking a project root for this entry's
+    /// claim (next20-20261201 rank 20 cure). When non-empty, the
+    /// entry claims a file only when one of these markers exists
+    /// in the file's directory or an ancestor of it, within the
+    /// bounded walk `Config::server_for_path` performs; marker
+    /// contents are never read — presence only (the checker
+    /// design §2.3 discipline, carried to servers). Empty (the
+    /// default, and every pre-cure stanza) is the unscoped claim:
+    /// those entries behave exactly as before this field existed.
+    pub root_markers: Vec<String>,
     /// Named readiness predicate.
     pub readiness: Readiness,
     /// Explicit environment allowlist additions for the child.
@@ -160,6 +170,13 @@ pub const CHECKER_MAX_OUTPUT_BYTES_MIN: u64 = 65_536;
 pub const CHECKER_MAX_OUTPUT_BYTES_MAX: u64 = 4_194_304;
 /// Checker diagnostic-count bound ceiling (design §2.2).
 pub const CHECKER_MAX_DIAGNOSTICS_MAX: usize = 512;
+
+/// Ancestor bound for the server marker walk
+/// (`Config::server_for_path`): at most this many directories —
+/// the file's own directory first — are examined for a root
+/// marker, so the walk always terminates quickly and never
+/// scans a whole filesystem.
+pub const SERVER_ROOT_MARKER_MAX_ANCESTORS: usize = 32;
 
 /// Defaults for a checker entry's bounded fields, matching the
 /// design §2.1 example stanza. The bounds are refusal limits, not
@@ -404,6 +421,8 @@ struct RawServer {
     extensions: Vec<String>,
     #[serde(default)]
     language_ids: BTreeMap<String, String>,
+    #[serde(default)]
+    root_markers: Vec<String>,
     readiness: String,
     #[serde(default)]
     env: BTreeMap<String, String>,
@@ -567,6 +586,110 @@ impl Config {
             }),
         }
     }
+
+    /// Resolve the server for a file path: extension routing
+    /// refined by project scope (next20-20261201 rank 20 cure).
+    /// A server whose stanza declares `root_markers` claims the
+    /// file only when a marker is present in the file's
+    /// directory or an ancestor of it (bounded walk,
+    /// `SERVER_ROOT_MARKER_MAX_ANCESTORS`); when exactly one
+    /// scoped claimant's marker is present it wins over the
+    /// unscoped claimants of the same extension — that is the
+    /// dbt shape: a `.sql` file inside a dbt project is dbt-ls's,
+    /// and the same file outside one is not. When no scoped
+    /// claimant matches, only the unscoped claimants compete,
+    /// under exactly `server_for_extension`'s rules (absence and
+    /// ambiguity are the same errors), so a config in which no
+    /// stanza declares markers resolves every path identically
+    /// to before this method existed. More than one matching
+    /// scoped claimant is the same ambiguity error — scope
+    /// narrows a claim, it never silently picks between two
+    /// scoped claims.
+    pub fn server_for_path(&self, path: &Path) -> BridgeResult<&ServerEntry> {
+        let extension = path
+            .extension()
+            .map(|ext| ext.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let mut scoped = self.servers.iter().filter(|entry| {
+            !entry.root_markers.is_empty()
+                && entry.extensions.iter().any(|ext| ext == &extension)
+                && root_marker_present(entry, path)
+        });
+        match (scoped.next(), scoped.next()) {
+            (Some(entry), None) => Ok(entry),
+            (Some(_), Some(_)) => Err(BridgeError::InvalidArgument {
+                detail: format!(
+                    "extension {extension:?} is claimed by more than one project-scoped \
+                     server for {}; name a server explicitly",
+                    path.display()
+                ),
+            }),
+            (None, _) => {
+                let mut unscoped = self.servers.iter().filter(|entry| {
+                    entry.root_markers.is_empty()
+                        && entry.extensions.iter().any(|ext| ext == &extension)
+                });
+                match (unscoped.next(), unscoped.next()) {
+                    (Some(entry), None) => Ok(entry),
+                    (None, _) => Err(BridgeError::InvalidArgument {
+                        detail: format!("no configured server serves extension {extension:?}"),
+                    }),
+                    (Some(_), Some(_)) => Err(BridgeError::InvalidArgument {
+                        detail: format!(
+                            "extension {extension:?} is claimed by more than one server; \
+                             name a server explicitly"
+                        ),
+                    }),
+                }
+            }
+        }
+    }
+}
+
+/// Whether any of `entry`'s root markers exists in the
+/// directory containing `path` or an ancestor of it, walking
+/// at most `SERVER_ROOT_MARKER_MAX_ANCESTORS` directories.
+/// Presence only — marker contents are never read.
+fn root_marker_present(entry: &ServerEntry, path: &Path) -> bool {
+    let mut dir = path.parent();
+    for _ in 0..SERVER_ROOT_MARKER_MAX_ANCESTORS {
+        let Some(current) = dir else { return false };
+        if entry
+            .root_markers
+            .iter()
+            .any(|marker| current.join(marker).exists())
+        {
+            return true;
+        }
+        dir = current.parent();
+    }
+    false
+}
+
+/// Validate one entry's root markers (checker design §2.3,
+/// carried to servers by the next20 rank 20 cure): each marker
+/// is a non-empty relative name without `..`, so a marker can
+/// only ever name something inside a directory on the walk —
+/// never an absolute path or an escape above it. `owner` is
+/// the stanza-kind word ("server" / "checker") in the error.
+fn validate_root_markers(owner: &str, id: &str, markers: &[String]) -> BridgeResult<()> {
+    for marker in markers {
+        let marker_path = Path::new(marker);
+        if marker.is_empty()
+            || marker_path.is_absolute()
+            || marker_path
+                .components()
+                .any(|c| c == std::path::Component::ParentDir)
+        {
+            return Err(BridgeError::ConfigInvalid {
+                detail: format!(
+                    "{owner} {id:?}: root marker {marker:?} must be a non-empty relative name \
+                     without `..`"
+                ),
+            });
+        }
+    }
+    Ok(())
 }
 
 fn validate_server(raw: &RawServer) -> BridgeResult<ServerEntry> {
@@ -591,6 +714,7 @@ fn validate_server(raw: &RawServer) -> BridgeResult<ServerEntry> {
             detail: format!("server {:?}: extensions must not be empty", raw.id),
         });
     }
+    validate_root_markers("server", &raw.id, &raw.root_markers)?;
     if let Some(window) = raw.no_publish_means_empty_ms
         && !(NO_PUBLISH_MEANS_EMPTY_MS_MIN..=NO_PUBLISH_MEANS_EMPTY_MS_MAX).contains(&window)
     {
@@ -612,6 +736,7 @@ fn validate_server(raw: &RawServer) -> BridgeResult<ServerEntry> {
         languages: raw.languages.clone(),
         extensions: raw.extensions.clone(),
         language_ids,
+        root_markers: raw.root_markers.clone(),
         readiness: Readiness::parse(&raw.readiness)?,
         env: raw.env.clone(),
         initialization_options: raw.initialization_options.clone(),
@@ -717,21 +842,7 @@ fn validate_checker(raw: &RawChecker) -> BridgeResult<CheckerEntry> {
             raw.id
         )));
     }
-    for marker in &raw.root_markers {
-        let marker_path = Path::new(marker);
-        if marker.is_empty()
-            || marker_path.is_absolute()
-            || marker_path
-                .components()
-                .any(|c| c == std::path::Component::ParentDir)
-        {
-            return Err(invalid(format!(
-                "checker {:?}: root marker {marker:?} must be a non-empty relative name \
-                 without `..`",
-                raw.id
-            )));
-        }
-    }
+    validate_root_markers("checker", &raw.id, &raw.root_markers)?;
     if raw.command.is_empty() {
         return Err(invalid(format!(
             "checker {:?}: command must not be empty",
