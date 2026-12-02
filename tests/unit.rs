@@ -910,12 +910,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next20-20261201 rank 4: +dockerfile-language-server server;
 /// and at next20-20261201 rank 6: +intelephense server;
 /// and at next20-20261201 rank 9: +terraform-ls server;
-/// and at theodolite-next20-20261201 rank 5: +elixir-lsp server.)
+/// and at theodolite-next20-20261201 rank 5: +elixir-lsp server;
+/// and at next20-20261201 rank 18: +nginx-language-server server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 59);
+    assert_eq!(config.servers.len(), 60);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1116,6 +1117,22 @@ fn deployed_bridge_toml_shape_loads() {
     assert!(elixirls.diagnostics_owner);
     assert_eq!(elixirls.extensions, ["ex", "exs"]);
     assert_eq!(elixirls.expect_version, "elixir-ls 0.31.1");
+    // Rank 18 (next20-20261201): nginx-language-server owns
+    // NO .conf diagnostics (measured: the 0.9.0 package has
+    // no diagnostics code; planted unknown-directive and
+    // syntax-error fixtures published nothing) -- the stanza
+    // serves hover/completion only, diagnostics_owner false
+    // (vscode-html precedent). The pin is the venv binary's
+    // verbatim `--version` output. "conf" is a generic
+    // extension claimed honestly (see stanza header): the
+    // bridge routes by extension only and nothing else
+    // claims it.
+    let nginxls = config
+        .server_by_id("nginx-language-server")
+        .expect("nginx-language-server stanza present");
+    assert!(!nginxls.diagnostics_owner);
+    assert_eq!(nginxls.extensions, ["conf"]);
+    assert_eq!(nginxls.expect_version, "0.9.0");
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---

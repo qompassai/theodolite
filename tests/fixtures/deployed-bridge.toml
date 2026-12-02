@@ -2800,3 +2800,84 @@ language_ids = { ex = "elixir", exs = "elixir" }
 readiness = "first-response"
 diagnostics_owner = true
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Nginx: nginx-language-server 0.9.0
+# (pappasam/nginx-language-server, GPL-3.0-only; PyPI package
+# nginx-language-server, latest stable as of 2026-12-01;
+# requirements pin: nginx-language-server==0.9.0, installed
+# 2026-12-01 via pip into a dedicated venv at
+# ~/.local/share/theodolite/nginx-language-server/). The venv
+# is built with python3.13, NOT the system python3: 0.9.0
+# declares Requires-Python >=3.9,<3.14 and primo's python3 is
+# 3.14.10, which pip refuses for this package (measured at
+# install: "Ignored the following versions that require a
+# different python version ... 0.9.0 Requires-Python
+# >=3.9,<3.14"); python3.13 satisfies the range. DETERMINATION
+# (theodolite-next20-20261201 rank 18): pappasam's server is
+# the Nginx server of record -- it is the server Diver's
+# nginx_ls drives and the only maintained standalone stdio
+# Nginx language server found. LAUNCH: the venv's
+# bin/nginx-language-server serves stdio bare (no args).
+# Diver interplay: lsp/nginx_ls.lua cmd =
+# { 'nginx-language-server' }, filetypes { 'nginx' } --
+# mirrored (binary + language id). Diver's root_markers
+# { 'nginx.conf', '.git' } are NOT carried: server stanzas
+# have no root_markers field (that field is checker-only in
+# the bridge schema); the session root is bridge-side.
+# ROUTING / OVER-CLAIM, stated honestly: the bridge routes
+# by extension ONLY (src/config.rs server_for_extension;
+# src/session.rs resolves a file's extension) -- there is no
+# basename/filename matching to claim nginx.conf-shaped
+# names with, and extensions must be non-empty, so the only
+# claim available is the generic extension "conf". That
+# over-claims: any *.conf file (not just nginx's) routes
+# here. It is accepted because (a) nginx.conf / *.conf IS
+# nginx's conventional file shape -- the package describes
+# itself as "A language server for nginx.conf"; (b) no other
+# server or checker in this config claims "conf" (verified
+# mechanically at the gate), so the claim creates no routing
+# ambiguity; and (c) the tree already accepts the same shape
+# of generic claim where a language's files wear it (CMake
+# claims "txt", Make claims "mk"/"make"). A non-nginx .conf
+# file gets nginx hover/completion offered and nothing else
+# -- this server owns no diagnostics (below), so the cost of
+# a mis-route is semantics noise, never false diagnostics.
+# PROBE PIN: `nginx-language-server --version` prints
+# exactly "0.9.0" (measured at install) -- expect_version is
+# that verbatim (trimmed), per the bridge probe contract.
+# Measured (raw LSP, 2026-12-01): serverInfo name
+# "nginx-language-server", version "0.9.0"; capabilities are
+# completionProvider (trigger "$") and hoverProvider ONLY.
+# DIAGNOSTICS: NONE -- this is the vscode-html class. A
+# planted unknown directive (bogus_directive_xyz) and a
+# planted syntax error (missing semicolon after listen)
+# published NOTHING across didOpen/didChange/didSave in two
+# probe sessions, and the installed package contains no
+# diagnostics code at all (no publish_diagnostics / no
+# Diagnostic symbol in nginx_language_server/*.py -- the
+# server is pygls completion + hover over crossplane-parsed
+# data). diagnostics_owner therefore stays FALSE: the stanza
+# serves the read-class tools and owns nothing it cannot
+# prove (html-lsp precedent). Positive controls in the same
+# sessions: hover on `listen` returned its nginx.org
+# documentation markdown, and completion returned the
+# directive catalogue (error_log, absolute_redirect, ...).
+# Because the server NEVER publishes diagnostics,
+# no_publish_means_empty_ms is deliberately NOT set: silence
+# from this server is not evidence of an empty diagnostic
+# set, and the opt-in would launder that silence into one.
+# No checker owns .conf, and this server claims no ownership
+# either -- .conf simply has no diagnostics route.
+# Readiness immediate: hover/completion answer after
+# initialize without a build step.
+[[server]]
+id = "nginx-language-server"
+binary = "/home/phaedrus/.local/share/theodolite/nginx-language-server/bin/nginx-language-server"
+version_probe = ["--version"]
+expect_version = "0.9.0"
+languages = ["nginx"]
+extensions = ["conf"]
+language_ids = { conf = "nginx" }
+readiness = "immediate"
+diagnostics_owner = false
+env = { PATH = "/home/phaedrus/.local/share/theodolite/nginx-language-server/bin:/usr/local/bin:/usr/bin:/bin" }
