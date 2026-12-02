@@ -920,12 +920,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next20-20261201 rank 8: +sourcekit-lsp server;
 /// and at theodolite-next20-20261201 rank 2: +prisma-language-server server;
 /// and at next20-20261201 rank 3: +graphql-lsp server;
-/// and at next20-20261201 rank 12: +atlas-ls server.)
+/// and at next20-20261201 rank 12: +atlas-ls server;
+/// and at next20-20261201 rank 1: +sqls server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 69);
+    assert_eq!(config.servers.len(), 70);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1274,6 +1275,43 @@ fn deployed_bridge_toml_shape_loads() {
         atlasls.expect_version,
         "atlas version v1.4.0\nhttps://github.com/ariga/atlas/releases/tag/v1.4.0"
     );
+    // Rank 1 (next20-20261201): sqls is the dialect feature
+    // server beside postgres-language-server -- same sql
+    // extension, addressed by explicit name (the bridge's
+    // pair shape), diagnostics_owner = false: sqls v0.2.48
+    // publishes no diagnostics at all, and .sql gate
+    // diagnostics stay with postgres (asserted unchanged
+    // above). The pin is the binary's own verbatim
+    // `sqls --version` line. No no_publish_means_empty_ms:
+    // sqls's silence is no diagnostics channel, not an
+    // empty set (see stanza header).
+    let sqls = config.server_by_id("sqls").expect("sqls stanza present");
+    assert!(!sqls.diagnostics_owner);
+    assert_eq!(sqls.extensions, ["sql"]);
+    assert_eq!(
+        sqls.expect_version,
+        "sqls version Version:0.2.48, Revision:7fcf633"
+    );
+    assert_eq!(sqls.no_publish_means_empty_ms, None);
+    // Positive control, both directions, at config level:
+    // the PostgreSQL owner still resolves by id with its
+    // ownership intact, sqls resolves by id for dialect
+    // work, and bare extension routing for sql refuses to
+    // guess between the two -- it names the explicit-name
+    // rule, which is the split's routing contract.
+    assert!(pgls.diagnostics_owner);
+    match config.server_for_extension("sql") {
+        Err(error) => {
+            assert!(
+                format!("{error}").contains("name a server"),
+                "sql ambiguity error names the explicit-name rule: {error}"
+            );
+        }
+        Ok(entry) => panic!(
+            "sql extension routing must not silently pick one dialect server, got {}",
+            entry.id
+        ),
+    }
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---

@@ -3505,3 +3505,91 @@ language_ids = { "pg.hcl" = "atlas-schema-postgresql", "my.hcl" = "atlas-schema-
 readiness = "immediate"
 diagnostics_owner = true
 env = { PATH = "/home/phaedrus/.local/share/theodolite/atlas:/usr/local/bin:/usr/bin:/bin" }
+
+# --- SQL dialects (MySQL / SQLite / T-SQL / generic): sqls
+# 0.2.48 (sqls-server/sqls, Go, MIT; upstream release v0.2.48,
+# 2026-07-15; asset sqls-linux-0.2.48.zip, sha256
+# 30047b92c41658c821b7803d2c2a3a1ce4e17ee769ceff6f24bb9e3daaf5d4dc
+# -- matches the digest published on the GitHub release;
+# installed binary ~/.local/share/theodolite/sqls/sqls,
+# sha256
+# bf430d7d284fd7b0999fbe27b436d1a71ed94a6586439abf349905abca682f9b,
+# installed 2026-12-01). Plain stdio, no wrapper: the binary
+# answers --version itself and serves LSP on stdio bare.
+# PROBE PIN: `sqls --version` prints the single line
+# "sqls version Version:0.2.48, Revision:7fcf633" --
+# expect_version is that line verbatim (trimmed), per the
+# bridge probe contract.
+# DIALECT SPLIT (the design point of next-20 rank 1, read
+# from the bridge routing code, src/config.rs + src/tools.rs,
+# 2026-12-01): extension is the ONLY extension-routing key
+# (ServerEntry.extensions; Config::server_for_extension
+# errors when more than one server claims an extension,
+# telling the caller to name a server explicitly), and every
+# bridge tool already requires an explicit `server` argument
+# (session_for) -- so a shared extension with explicit naming
+# is the bridge's established pair shape (bacon-ls +
+# rust-analyzer on rs, jedi + basedpyright on py, nil + nixd
+# on nix). language_ids CANNOT split dialects: it is a
+# per-server extension -> language-id map consulted only at
+# didOpen, after the session's server is already chosen.
+# Extension variants (.mysql / .sqlite suffixes) were
+# rejected: estate .sql files carry no such suffixes, so the
+# claim would route nothing real. THE SPLIT IS THEREFORE:
+# postgres-language-server keeps PostgreSQL and keeps .sql
+# gate diagnostics (its stanza above is byte-untouched,
+# diagnostics_owner = true); this sqls stanza claims the
+# same sql extension with diagnostics_owner = false
+# (marksman / jedi precedent for a feature server beside an
+# owner) and is addressed BY NAME for MySQL / SQLite /
+# T-SQL / generic SQL work. sqls's own dialect selection is
+# per-connection driver config, not per-file; no connection
+# is configured or claimed here (see the claim scope below).
+# Diver interplay: lsp/sq_ls.lua is ENABLED in diver but its
+# cmd is a DIFFERENT server -- sql-language-server
+# (joe-re/sql-language-server) `up --method stdio` -- not
+# sqls, so that cmd is deliberately NOT mirrored (the
+# determination names sqls the server of record; diver's
+# own lsp/README links sqls-server/sqls under this heading).
+# Diver's filetypes { mysql, pgsql, sql }: only sql is a
+# file extension the bridge can express, and it is claimed
+# below with language id "sql"; mysql/pgsql are editor
+# filetypes, not suffixes estate files carry. Diver's
+# root_markers (.sqllsrc.json) and its
+# settings.sqlLanguageServer.lint block configure the
+# joe-re server, not sqls, and are not carried.
+# CONNECTION-FREE CLAIM (binding, gate-measured 2026-12-01):
+# this stanza claims ONLY the connection-free feature
+# surface. Measured (raw LSP, same date): initialize
+# returns capabilities with NO serverInfo and a
+# window/showMessage "no database connection";
+# textDocument/completion on a partial keyword returns
+# keyword candidates (label "SELECT", kind 14, detail
+# "keyword"); textDocument/formatting reformats a
+# one-line SELECT into clause-per-line form. NOT claimed:
+# schema-aware completion/hover/definition (hover returned
+# null at every probed position connection-free) and
+# documentSymbol (answers -32601 method not supported).
+# DIAGNOSTICS -- NOT OWNED, NOT PUBLISHED: sqls v0.2.48 has
+# no publishDiagnostics path at all (upstream source at
+# v0.2.48: no handler publishes diagnostics; measured:
+# planted "SELEC * FROM foo;" and "SELECT * FROM;" files
+# publish NOTHING in 8 s windows, and a clean file
+# publishes nothing either). Silence here is the absence
+# of a diagnostics channel, never an empty set, so this
+# stanza carries NO no_publish_means_empty_ms opt-in and
+# diagnostics_owner stays false; .sql gate diagnostics
+# remain postgres-language-server's parse class.
+# Readiness immediate: the claimed features answer after
+# the initialize handshake without a connection or build.
+[[server]]
+id = "sqls"
+binary = "/home/phaedrus/.local/share/theodolite/sqls/sqls"
+version_probe = ["--version"]
+expect_version = "sqls version Version:0.2.48, Revision:7fcf633"
+languages = ["sql"]
+extensions = ["sql"]
+language_ids = { sql = "sql" }
+readiness = "immediate"
+diagnostics_owner = false
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
