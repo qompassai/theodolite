@@ -2582,3 +2582,76 @@ language_ids = { dockerfile = "dockerfile" }
 readiness = "immediate"
 diagnostics_owner = true
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- PHP: intelephense 1.18.5 (bmewburn/vscode-intelephense,
+# npm package `intelephense`; licence "SEE LICENSE IN
+# LICENSE.txt" -- the package LICENSE.txt is a proprietary
+# licence with a free/premium split: the base server is free
+# to use with an LSP client, and a purchasable Licence Key
+# unlocks the Premium Features it names (rename, code
+# folding, find all implementations, go to type definition,
+# go to declaration, smart select, code actions, code lens,
+# type hierarchy, inlay hints, document links). NO licence
+# key is installed here, so this stanza claims only what the
+# UNLICENSED server measures: at initialize the unlicensed
+# server reports those premium capabilities false
+# (foldingRangeProvider, implementationProvider,
+# declarationProvider, renameProvider, typeDefinitionProvider,
+# selectionRangeProvider, codeActionProvider,
+# typeHierarchyProvider all false, measured 2026-12-01);
+# diagnostics, completion, hover, definition, references,
+# document symbols and formatting are the free surface.
+# Installed 2026-12-01: `npm install --save-exact
+# intelephense@1.18.5` into
+# ~/.local/share/theodolite/intelephense/ (latest stable on
+# the npm registry at install, registry version 1.18.5);
+# bin is node_modules/.bin/intelephense ->
+# lib/intelephense.js (node v22.23.5). DETERMINATION
+# (next20-20261201 rank 6): intelephense is the PHP server of
+# standing -- the server diver enables as intelephense_ls and
+# the default PHP server in editor registries; phpactor
+# (diver config also present, not enabled) was not chosen.
+# LAUNCH: the server only serves with --stdio and has NO
+# --version exit path (any other argv starts the server and
+# dies with "Connection input stream is not set"), so the
+# bridge binary is the wrapper
+# ~/.local/share/theodolite/bin/intelephense-lsp (svelte-lsp
+# precedent), which answers the probe from the installed
+# package version and execs the server with --stdio.
+# PROBE PIN: wrapper `--version` prints exactly
+# "intelephense 1.18.5" -- expect_version is that line
+# verbatim (trimmed), per the bridge probe contract.
+# Diver interplay: lsp/intelephense_ls.lua cmd =
+# { 'intelephense', '--stdio' }, filetypes { 'php' } --
+# mirrored. Diver's init_options (storagePath,
+# globalStoragePath, licenceKey, clearCache -- all empty
+# placeholders; no licence key exists to carry) and its
+# settings (intelephense.files.maxSize = 1000000, an editor
+# memory posture) are NOT carried -- the bridge cannot
+# express init_options/settings here and the server runs its
+# defaults; diver's root_markers (.git, composer.json) are
+# editor rooting, not a bridge field.
+# Measured (raw LSP, 2026-12-01): initialize returns no
+# serverInfo field; the server logs "Initialising
+# intelephense 1.18.5". A planted undefined function in an
+# opened .php file publishes 2 diagnostics, source
+# "intelephense": code "P1010" ("Undefined function
+# 'undefined_planted_function_xyz'.") and code "P1008"
+# ("Undefined variable '$x_undefined'."), both severity 1,
+# after an initial empty publish. A clean opened file
+# publishes an explicit empty diagnostics array, so NO
+# no_publish_means_empty_ms opt-in is carried. No checker
+# owns .php, so this server is diagnostics_owner.
+# Readiness immediate: publishes land on open after initial
+# indexing without a build step.
+[[server]]
+id = "intelephense"
+binary = "/home/phaedrus/.local/share/theodolite/bin/intelephense-lsp"
+version_probe = ["--version"]
+expect_version = "intelephense 1.18.5"
+languages = ["php"]
+extensions = ["php"]
+language_ids = { php = "php" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }

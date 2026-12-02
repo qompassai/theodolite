@@ -907,12 +907,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next-languages-20261129 set 4: +metals server;
 /// and at next-languages-20261129 set 10: +just-lsp server;
 /// and at next-languages-20261130 set 11: +dart-lsp server;
-/// and at next20-20261201 rank 4: +dockerfile-language-server server.)
+/// and at next20-20261201 rank 4: +dockerfile-language-server server;
+/// and at next20-20261201 rank 6: +intelephense server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 56);
+    assert_eq!(config.servers.len(), 57);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1068,6 +1069,21 @@ fn deployed_bridge_toml_shape_loads() {
         dockerfilels.expect_version,
         "dockerfile-language-server 0.15.0"
     );
+    // Rank 6 (next20-20261201): intelephense owns .php
+    // diagnostics (P1010 undefined-function + P1008
+    // undefined-variable classes, measured at the gate).
+    // The pin is the wrapper's verbatim probe line, answered
+    // from the installed npm package version (the server has
+    // no --version exit path). A clean opened file publishes
+    // an explicit empty array under this server, so the
+    // stanza carries no no_publish_means_empty_ms opt-in
+    // (see stanza header).
+    let intelephense = config
+        .server_by_id("intelephense")
+        .expect("intelephense stanza present");
+    assert!(intelephense.diagnostics_owner);
+    assert_eq!(intelephense.extensions, ["php"]);
+    assert_eq!(intelephense.expect_version, "intelephense 1.18.5");
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---
