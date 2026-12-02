@@ -18,6 +18,13 @@
 //! one pull-only item, for the P3 merge gate), `rich` (advertises
 //! the definition-family, workspace-symbol, and code-action
 //! providers with scripted answers, for the P3 read-class gates),
+//! `authoring` (advertises completion + document formatting with
+//! scripted answers, for the wave-3 authoring-read gates),
+//! `lateanswer` (advertises documentSymbol but answers the first
+//! documentSymbol after 6.5 s — past the bridge's 5 s
+//! first-response probe cap, so the answer lands after its
+//! request was retired; later requests answer at once, for the
+//! wave-3 retired-id gate),
 //! `daemon` (on didOpen, leaks a long-lived grandchild into its own
 //! process group and writes its pid to `$FAKE_LSP_DAEMON_PID_FILE`;
 //! answers requests normally otherwise — for the P4 tree-ownership
@@ -100,6 +107,7 @@ struct Fake {
     opened_uri: Option<String>,
     diagnostics_sent: bool,
     symbol_requests: u32,
+    late_answered: bool,
 }
 
 fn serve(mode: &str) {
@@ -114,6 +122,7 @@ fn serve(mode: &str) {
         opened_uri: None,
         diagnostics_sent: false,
         symbol_requests: 0,
+        late_answered: false,
     };
     loop {
         let message = match read_message(&mut reader, "fake-lsp") {
@@ -329,6 +338,13 @@ impl Fake {
                     "churn" | "errprobe" => serde_json::json!({
                         "documentSymbolProvider": true
                     }),
+                    "authoring" => serde_json::json!({
+                        "completionProvider": {"triggerCharacters": ["."]},
+                        "documentFormattingProvider": true
+                    }),
+                    "lateanswer" => serde_json::json!({
+                        "documentSymbolProvider": true
+                    }),
                     "prequiescent" | "latequiescent" => serde_json::json!({
                         "documentSymbolProvider": true,
                         "hoverProvider": true
@@ -451,6 +467,37 @@ impl Fake {
                             }
                         ]
                     }),
+                );
+                true
+            }
+            "textDocument/completion" => {
+                // Authoring mode (wave-3): a CompletionList whose
+                // items exercise both insert-text shapes — a bare
+                // `insertText` and a `textEdit` replacement.
+                respond(
+                    writer,
+                    id,
+                    serde_json::json!({
+                        "isIncomplete": false,
+                        "items": [
+                            {"label": "SELECT", "kind": 14, "detail": "keyword",
+                             "insertText": "SELECT"},
+                            {"label": "frobnicate", "kind": 3, "detail": "function",
+                             "textEdit": {"newText": "frobnicate()"}}
+                        ]
+                    }),
+                );
+                true
+            }
+            "textDocument/formatting" => {
+                // Authoring mode (wave-3): one whole-document
+                // replacement edit.
+                respond(
+                    writer,
+                    id,
+                    serde_json::json!([
+                        {"range": range(0, 0, 0, 7), "newText": "formatted"}
+                    ]),
                 );
                 true
             }
@@ -778,6 +825,17 @@ impl Fake {
                 true
             }
             "textDocument/documentSymbol" => {
+                if self.mode == "lateanswer" && !self.late_answered {
+                    // Wave-3 shape: the first real request is
+                    // answered AFTER the bridge's first-response
+                    // probe cap (5 s) has retired it — the late
+                    // answer must be dropped by the reader, not
+                    // read as unknown-id traffic. Later requests
+                    // answer at once, so readiness can still hold
+                    // on a retry.
+                    self.late_answered = true;
+                    std::thread::sleep(std::time::Duration::from_millis(6_500));
+                }
                 respond(
                     writer,
                     id,

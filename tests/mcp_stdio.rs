@@ -1080,6 +1080,8 @@ fn mutation_tools_are_absent_and_unregistered() {
             "document_symbols",
             "workspace_symbols",
             "code_actions",
+            "completion",
+            "formatting",
             "rename_preview",
             "session_restart"
         ]
@@ -1379,7 +1381,7 @@ fn mutation_tools_register_only_for_an_allowlisted_identity() {
     // No handshake identity at all: fail closed, no mutation tools.
     let mut bridge = Bridge::spawn(&config);
     let names = listed_tool_names(&mut bridge);
-    assert_eq!(names.len(), 13, "{names:?}");
+    assert_eq!(names.len(), 15, "{names:?}");
     assert!(!names.iter().any(|n| n == "code_action_apply"));
     let (is_error, result) = bridge.call_tool(
         "code_action_apply",
@@ -1393,13 +1395,13 @@ fn mutation_tools_register_only_for_an_allowlisted_identity() {
     // A named but non-allowlisted client: same absence.
     let mut bridge = Bridge::spawn_as(&config, Some("mallory"));
     let names = listed_tool_names(&mut bridge);
-    assert_eq!(names.len(), 13, "{names:?}");
+    assert_eq!(names.len(), 15, "{names:?}");
     bridge.shutdown();
     // The allowlisted client: both mutation tools register, and the
     // session transcript records the registration decision inputs.
     let mut bridge = Bridge::spawn_as(&config, Some("alice"));
     let names = listed_tool_names(&mut bridge);
-    assert_eq!(names.len(), 15, "{names:?}");
+    assert_eq!(names.len(), 17, "{names:?}");
     assert!(names.iter().any(|n| n == "code_action_apply"));
     assert!(names.iter().any(|n| n == "rename_apply"));
     let _ = bridge.call_tool("hover", hover_args(&ws));
@@ -2391,5 +2393,141 @@ fn checker_id_end_to_end_over_mcp() {
     );
     assert!(is_error, "hover with a checker id must fail: {refused}");
     assert_eq!(Bridge::error_code(&refused), "UnsupportedMethod");
+    bridge.shutdown();
+}
+
+#[test]
+fn diagnostics_owner_is_scoped_to_the_extension_served() {
+    // Wave-3 regression (2026-12-01): a non-owner diagnostics
+    // response named the first diagnostics owner in the whole
+    // config, whatever extension was served — on the deployed
+    // fixture a sqls response named bacon-ls, the Rust owner.
+    // Here the config's first owner serves .rs; the asked
+    // server serves .zz beside a different .zz owner, and the
+    // label must name the .zz owner.
+    let dir = temp_dir("owner-scope");
+    let ws = make_workspace(&dir);
+    std::fs::write(ws.join("probe.zz"), "zz\n").expect("write zz probe");
+    let stanza = |id: &str, ext: &str, lang: &str, owner: bool| {
+        format!(
+            "[[server]]\nid = \"{id}\"\nbinary = \"{}\"\nargs = [\"--mode\", \"normal\"]\n\
+             version_probe = [\"--version\"]\nexpect_version = \"{FAKE_VERSION}\"\n\
+             languages = [\"{lang}\"]\nextensions = [\"{ext}\"]\n\
+             language_ids = {{ {ext} = \"{lang}\" }}\nreadiness = \"immediate\"\n{}\
+             env = {{}}\n",
+            fake_bin(),
+            if owner {
+                "diagnostics_owner = true\n"
+            } else {
+                ""
+            },
+        )
+    };
+    let body = format!(
+        "{}{}{}",
+        stanza("owner-first", "rs", "rust", true),
+        stanza("owner-zz", "zz", "zzlang", true),
+        stanza("plain-third", "zz", "zzlang", false),
+    );
+    let config = dir.join("bridge-owner-scope.toml");
+    std::fs::write(&config, body).expect("write owner-scope config");
+    let mut bridge = Bridge::spawn(&config);
+    let (is_error, result) = bridge.call_tool(
+        "diagnostics",
+        serde_json::json!({
+            "workspace": ws.to_string_lossy(), "server": "plain-third", "path": "probe.zz"
+        }),
+    );
+    assert!(!is_error, "{result}");
+    assert_eq!(result["diagnostics_owner"], "owner-zz", "{result}");
+    bridge.shutdown();
+}
+
+#[test]
+fn completion_and_formatting_reach_the_server() {
+    // Wave-3 addition (2026-12-01): the two authoring reads.
+    // Against the authoring fake both return the server's
+    // shaped answers; against a server that advertises
+    // neither provider both refuse typed UnsupportedMethod —
+    // unavailable, never a silent empty.
+    let dir = temp_dir("authoring");
+    let ws = make_workspace(&dir);
+    let config = write_fake_config(&dir, "authoring", "", &[]);
+    let mut bridge = Bridge::spawn(&config);
+    let (is_error, result) = bridge.call_tool(
+        "completion",
+        serde_json::json!({
+            "workspace": ws.to_string_lossy(), "server": "fake", "path": "main.rs",
+            "line": 0, "character": 1
+        }),
+    );
+    assert!(!is_error, "{result}");
+    assert_eq!(result["count"], 2, "{result}");
+    assert_eq!(result["items"][0]["label"], "SELECT");
+    assert_eq!(result["items"][0]["insert_text"], "SELECT");
+    assert_eq!(result["items"][1]["insert_text"], "frobnicate()");
+    let (is_error, result) = bridge.call_tool(
+        "formatting",
+        serde_json::json!({
+            "workspace": ws.to_string_lossy(), "server": "fake", "path": "main.rs"
+        }),
+    );
+    assert!(!is_error, "{result}");
+    assert_eq!(result["count"], 1, "{result}");
+    assert_eq!(result["edits"][0]["new_text"], "formatted");
+    bridge.shutdown();
+    let config = write_fake_config(&dir, "normal", "", &[]);
+    let mut bridge = Bridge::spawn(&config);
+    let (is_error, refused) = bridge.call_tool(
+        "completion",
+        serde_json::json!({
+            "workspace": ws.to_string_lossy(), "server": "fake", "path": "main.rs",
+            "line": 0, "character": 1
+        }),
+    );
+    assert!(
+        is_error,
+        "completion without the provider must fail: {refused}"
+    );
+    assert_eq!(Bridge::error_code(&refused), "UnsupportedMethod");
+    let (is_error, refused) = bridge.call_tool(
+        "formatting",
+        serde_json::json!({
+            "workspace": ws.to_string_lossy(), "server": "fake", "path": "main.rs"
+        }),
+    );
+    assert!(
+        is_error,
+        "formatting without the provider must fail: {refused}"
+    );
+    assert_eq!(Bridge::error_code(&refused), "UnsupportedMethod");
+    bridge.shutdown();
+}
+
+#[test]
+fn late_answer_to_a_retired_probe_does_not_kill_the_session() {
+    // Wave-3 regression (2026-12-01): a first-response server
+    // whose first real request outlives the 5 s probe cap
+    // (Julia's shape: first documentSymbol answered at ~49 s)
+    // poisoned its own session — the probe retired on timeout,
+    // the late answer landed as "response with unknown id",
+    // and the reader killed the session as malformed traffic.
+    // The lateanswer fake answers its first documentSymbol at
+    // 6.5 s and the rest at once: the session must survive the
+    // late answer, reach readiness on the probe retry, and
+    // serve the call. (A never-minted id stays fatal — the
+    // unknown-id mode's gates cover that side.)
+    let dir = temp_dir("lateanswer");
+    let ws = make_workspace(&dir);
+    let config = write_fake_config_readiness(&dir, "lateanswer", "first-response", "", &[]);
+    let mut bridge = Bridge::spawn(&config);
+    let (is_error, result) = bridge.call_tool(
+        "document_symbols",
+        serde_json::json!({
+            "workspace": ws.to_string_lossy(), "server": "fake", "path": "main.rs"
+        }),
+    );
+    assert!(!is_error, "{result}");
+    assert_eq!(result["count"], 3, "{result}");
     bridge.shutdown();
 }

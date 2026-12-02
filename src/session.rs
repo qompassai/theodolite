@@ -305,6 +305,13 @@ pub struct Session {
     stdin: Arc<Mutex<Option<ChildStdin>>>,
     child: Arc<Mutex<Child>>,
     pending: Arc<PendingMap>,
+    /// Ids of requests this session minted and later retired
+    /// on timeout (wave-3 cure, 2026-12-01): a response for a
+    /// retired id is a late answer to a real request, and the
+    /// reader drops it; a response for an id the bridge never
+    /// minted remains malformed traffic and kills the session
+    /// (§9.6). Bounded — see `retire_id`.
+    retired: Arc<Mutex<std::collections::HashSet<i64>>>,
     next_id: AtomicI64,
     start_instant: Instant,
     bridge_started: Instant,
@@ -343,6 +350,8 @@ impl Session {
         let stdin = Arc::new(Mutex::new(Some(stdin)));
         let child = Arc::new(Mutex::new(child));
         let pending: Arc<PendingMap> = Arc::new(Mutex::new(HashMap::new()));
+        let retired: Arc<Mutex<std::collections::HashSet<i64>>> =
+            Arc::new(Mutex::new(std::collections::HashSet::new()));
         spawn_stderr_drain(stderr, Arc::clone(&state));
         spawn_reaper(Arc::clone(&child), Arc::clone(&state), entry.id.clone());
         let session = Session {
@@ -353,6 +362,7 @@ impl Session {
             stdin: Arc::clone(&stdin),
             child,
             pending: Arc::clone(&pending),
+            retired: Arc::clone(&retired),
             next_id: AtomicI64::new(1),
             start_instant: Instant::now(),
             bridge_started,
@@ -363,6 +373,7 @@ impl Session {
             Arc::clone(&state),
             Arc::clone(&stdin),
             Arc::clone(&pending),
+            Arc::clone(&retired),
         );
         session.initialize(config)?;
         Ok(session)
@@ -543,10 +554,13 @@ impl Session {
         // The attempt timeout is the fixed probe cap, NOT the time
         // remaining to the ready deadline (the quiescent probe
         // above makes the same choice). Clamping an attempt to a
-        // shrinking remainder manufactures timed-out requests
-        // whose late answers then land as unknown-id traffic and
-        // kill the session; the deadline governs the wait between
-        // attempts, one attempt may run to its own cap.
+        // shrinking remainder manufactures timed-out requests;
+        // an attempt runs to its own cap, and a late answer to a
+        // timed-out attempt is dropped by the reader via the
+        // retired-id set (wave-3 cure, 2026-12-01 — before it,
+        // such an answer landed as unknown-id traffic and killed
+        // the session, which is what a slow first-response
+        // server like Julia did on its first real request).
         match self.request(method, params, FIRST_RESPONSE_PROBE_TIMEOUT_MS) {
             Ok(_) => {
                 self.record_probe_outcome(&format!("{method} on {} answered", path.display()));
@@ -565,7 +579,8 @@ impl Session {
 
     /// Find the probe file for first-response readiness: the first
     /// file under the workspace root whose extension this entry
-    /// serves. The walk is deterministic (directory entries are
+    /// serves (suffix-aware: a compound claimed extension matches
+    /// a compound file name, per `config::claimed_extension`). The walk is deterministic (directory entries are
     /// sorted before use, so a fixed tree always yields the same
     /// file), skips dot-named entries, and is bounded by
     /// `PROBE_SCAN_MAX_DEPTH` / `PROBE_SCAN_MAX_ENTRIES`.
@@ -596,11 +611,13 @@ impl Session {
                     if depth < PROBE_SCAN_MAX_DEPTH {
                         subdirs.push(path);
                     }
-                } else if path
-                    .extension()
-                    .and_then(|ext| ext.to_str())
-                    .is_some_and(|ext| self.entry.extensions.iter().any(|e| e == ext))
-                {
+                } else if self.entry.extensions.iter().any(|claimed| {
+                    claimed
+                        == &crate::config::claimed_extension(
+                            &path,
+                            &self.entry.extensions.iter().map(String::as_str).collect(),
+                        )
+                }) {
                     return Some(path);
                 }
             }
@@ -673,10 +690,7 @@ impl Session {
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
-                self.pending
-                    .lock()
-                    .unwrap_or_else(|p| p.into_inner())
-                    .remove(&id);
+                self.retire_id(id);
                 return Err(BridgeError::ServerTimeout {
                     server: self.entry.id.clone(),
                     detail: format!("request {method} exceeded {timeout_ms} ms"),
@@ -708,6 +722,31 @@ impl Session {
                 }
             }
         }
+    }
+
+    /// Retire a timed-out request's id (wave-3 cure,
+    /// 2026-12-01): the server may still answer it, and that
+    /// late answer must be droppable by the reader instead of
+    /// reading as unknown-id traffic. Before this cure, a
+    /// first-response server slower than the 5 s probe cap on
+    /// its first real request (Julia, measured: probe answered
+    /// at ~49 s) poisoned its own session — the probe timed
+    /// out, the late answer landed as "response with unknown
+    /// id", and the session died as malformed traffic. The
+    /// set is bounded; past the cap it clears (a session
+    /// retiring thousands of ids is pathological in its own
+    /// right, and very old ids re-arm the fatal path rather
+    /// than growing memory without bound).
+    fn retire_id(&self, id: i64) {
+        self.pending
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(&id);
+        let mut retired = self.retired.lock().unwrap_or_else(|p| p.into_inner());
+        if retired.len() >= 4096 {
+            retired.clear();
+        }
+        retired.insert(id);
     }
 
     /// Send one notification; write failures surface as typed errors.
@@ -799,10 +838,17 @@ impl Session {
                 Ok((uri, version))
             }
             None => {
-                let extension = absolute_path
-                    .extension()
-                    .map(|e| e.to_string_lossy().into_owned())
-                    .unwrap_or_default();
+                // Suffix-aware derivation (wave-3 cure,
+                // 2026-12-01): the language-id key is the longest
+                // dotted suffix of the file name this entry's
+                // `language_ids` carries — `schema.pg.hcl` keys
+                // `pg.hcl` for the Atlas stanza — falling back to
+                // the final extension, which is the key every
+                // single-component claim used before.
+                let extension = crate::config::claimed_extension(
+                    absolute_path,
+                    &self.entry.language_ids.keys().map(String::as_str).collect(),
+                );
                 let language_id = self
                     .entry
                     .language_ids
@@ -1569,9 +1615,20 @@ pub(crate) enum VersionProbeFailure {
 /// probe implementation for the whole bridge — servers and
 /// checkers pin their tools by the identical code path and
 /// semantics (checker design §10.1).
+///
+/// The probe runs under the scrubbed base environment (HOME plus
+/// a fixed PATH) with the entry's own `env` map applied over it,
+/// in the same order `spawn_child` applies it — a stanza that
+/// isolates its install through env (ruby-lsp's GEM_HOME /
+/// GEM_PATH pin) is probed against that install, not against
+/// whatever the ambient resolution finds (wave-3 cure,
+/// 2026-12-01: the cleared-environment probe resolved the
+/// system ruby-lsp gem and measured it instead of the stanza's
+/// isolated install — same version that day, wrong artefact).
 pub(crate) fn run_version_probe(
     binary: &Path,
     version_probe: &[String],
+    env: &std::collections::BTreeMap<String, String>,
 ) -> Result<String, VersionProbeFailure> {
     let mut command = Command::new(binary);
     command.args(version_probe);
@@ -1580,6 +1637,9 @@ pub(crate) fn run_version_probe(
         command.env("HOME", home);
     }
     command.env("PATH", "/usr/local/bin:/usr/bin:/bin");
+    for (name, value) in env {
+        command.env(name, value);
+    }
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = command
         .spawn()
@@ -1640,20 +1700,22 @@ pub(crate) fn run_version_probe(
 /// Probe a server's version, mapping probe failures to the
 /// session error surface exactly as before the extraction.
 fn probe_version(entry: &ServerEntry) -> BridgeResult<String> {
-    run_version_probe(&entry.binary, &entry.version_probe).map_err(|failure| match failure {
-        VersionProbeFailure::Io(detail) => BridgeError::Io { detail },
-        VersionProbeFailure::Timeout => BridgeError::ServerNotReady {
-            server: entry.id.clone(),
-            detail: "version probe exceeded its deadline".to_string(),
-        },
-        VersionProbeFailure::NonZeroExit(status) => BridgeError::ServerNotReady {
-            server: entry.id.clone(),
-            detail: format!("version probe exited with {status}"),
-        },
-        VersionProbeFailure::OutputTooLarge => BridgeError::ServerNotReady {
-            server: entry.id.clone(),
-            detail: "version probe output exceeds its byte cap".to_string(),
-        },
+    run_version_probe(&entry.binary, &entry.version_probe, &entry.env).map_err(|failure| {
+        match failure {
+            VersionProbeFailure::Io(detail) => BridgeError::Io { detail },
+            VersionProbeFailure::Timeout => BridgeError::ServerNotReady {
+                server: entry.id.clone(),
+                detail: "version probe exceeded its deadline".to_string(),
+            },
+            VersionProbeFailure::NonZeroExit(status) => BridgeError::ServerNotReady {
+                server: entry.id.clone(),
+                detail: format!("version probe exited with {status}"),
+            },
+            VersionProbeFailure::OutputTooLarge => BridgeError::ServerNotReady {
+                server: entry.id.clone(),
+                detail: "version probe output exceeds its byte cap".to_string(),
+            },
+        }
     })
 }
 
@@ -1771,6 +1833,7 @@ fn spawn_reader(
     state: Arc<SessionState>,
     stdin: Arc<Mutex<Option<ChildStdin>>>,
     pending: Arc<PendingMap>,
+    retired: Arc<Mutex<std::collections::HashSet<i64>>>,
 ) {
     std::thread::spawn(move || {
         loop {
@@ -1791,6 +1854,18 @@ fn spawn_reader(
                             let _ = sender.send(mapped);
                         }
                         None => {
+                            // A late answer to a request the
+                            // bridge minted and retired on
+                            // timeout is dropped: the request
+                            // was real, only slow (wave-3 cure,
+                            // 2026-12-01 — see `retire_id`).
+                            let was_retired = retired
+                                .lock()
+                                .unwrap_or_else(|p| p.into_inner())
+                                .remove(&id);
+                            if was_retired {
+                                continue;
+                            }
                             // A response id the bridge never minted:
                             // protocol state is unrecoverable (§9.6).
                             let error = BridgeError::MalformedServerTraffic {
@@ -1957,5 +2032,44 @@ fn handle_server_request(
     let mut guard = stdin.lock().unwrap_or_else(|p| p.into_inner());
     if let Some(writer) = guard.as_mut() {
         let _ = write_message(writer, &entry.id, &reply);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Wave-3 regression (2026-12-01): the version probe must
+    /// run under the entry's own env map, applied over the
+    /// scrubbed base — the defect shape was ruby-lsp, whose
+    /// stanza isolates its install via GEM_HOME/GEM_PATH while
+    /// the cleared-environment probe resolved (and measured) the
+    /// system gem instead. The probe double answers `--version`
+    /// from an env var only the stanza map carries.
+    #[test]
+    fn version_probe_applies_entry_env() {
+        let dir = std::env::temp_dir().join(format!("theodolite-probe-env-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let script = dir.join("probe-double.sh");
+        std::fs::write(
+            &script,
+            "#!/bin/sh\nprintf 'probe-%s\\n' \"${THEODOLITE_PROBE_MARKER:-unset}\"\n",
+        )
+        .expect("write probe double");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
+                .expect("chmod probe double");
+        }
+        let args = vec!["--version".to_string()];
+        let mut env = std::collections::BTreeMap::new();
+        env.insert("THEODOLITE_PROBE_MARKER".to_string(), "stanza".to_string());
+        let with_env = run_version_probe(&script, &args, &env).expect("probe with env");
+        assert_eq!(with_env, "probe-stanza");
+        let without_env = run_version_probe(&script, &args, &std::collections::BTreeMap::new())
+            .expect("probe without env");
+        assert_eq!(without_env, "probe-unset");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

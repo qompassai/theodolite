@@ -36,7 +36,15 @@
 # 2026-11-03 deployment's rust expect "1" could never have matched
 # its probe output — that pin was broken from the day it landed.
 
-request_timeout_ms = 120000
+# request_timeout_ms = 300000 (wave-3 cure, 2026-12-01): the
+# per-request deadline governs `initialize` itself, and the
+# Julia stanza's own recorded initialize measurements are
+# 116 s and 190 s — the previous 120 s value sat BELOW the
+# slower recorded initialize, so a cold Julia session could
+# fail its handshake on the very deadline this file sets. The
+# value now matches ready_timeout_ms, the deadline the Julia
+# header's headroom comparison always actually used.
+request_timeout_ms = 300000
 ready_timeout_ms = 300000
 shutdown_grace_ms = 2000
 mutation = "off"
@@ -1310,8 +1318,10 @@ env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 # item (IMPROVEMENT-WALK.md W-1), not a silent adoption.
 # W-1 RULED (Owner, 2026-11-29): the divergence is adopted --
 # marksman is wired as the [[server]] stanza directly below
-# (diagnostics_owner = false; this checker keeps .md
-# diagnostics ownership).
+# (diagnostics_owner = false; this checker is the .md/.mdx
+# cross-check channel — authority wording corrected wave-3
+# 2026-12-01: it is not a diagnostics owner in the owner
+# class, and no server owns .md diagnostics).
 [[checker]]
 id = "markdownlint-cli2-check"
 parser = "glslang-validator-1"
@@ -1347,8 +1357,13 @@ env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 # no rendering trouble, no noise complaint; all three Markdown
 # LSPs sit commented together (a no-Markdown-LSP editor
 # posture, not a marksman defect record).
-# diagnostics_owner = FALSE: markdownlint-cli2-check keeps .md
-# diagnostics ownership; marksman serves the cross-file
+# diagnostics_owner = FALSE: no server owns .md diagnostics
+# (authority correction, wave-3 2026-12-01: the earlier
+# wording here said markdownlint-cli2-check "keeps .md
+# diagnostics ownership" — the checker is a CROSS-CHECK
+# authority, not an owner; checker results on .md name it
+# as owner only by the no-owner fallback in the checker
+# result shaping); marksman serves the cross-file
 # link/reference graph (references / definition / hover /
 # symbols) by name. Measured overlap (2026-11-29, W-1
 # investigation): on the 202-file prima-canonical-base record
@@ -2627,9 +2642,12 @@ env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 # globalStoragePath, licenceKey, clearCache -- all empty
 # placeholders; no licence key exists to carry) and its
 # settings (intelephense.files.maxSize = 1000000, an editor
-# memory posture) are NOT carried -- the bridge cannot
-# express init_options/settings here and the server runs its
-# defaults; diver's root_markers (.git, composer.json) are
+# memory posture) are NOT carried -- not because the bridge
+# cannot express them (stanzas carry initialization_options
+# and settings, forwarded at initialize and served through
+# workspace/configuration), but because the values are empty
+# placeholders and editor posture with nothing to carry; the
+# server runs its defaults; diver's root_markers (.git, composer.json) are
 # editor rooting, not a bridge field.
 # Measured (raw LSP, 2026-12-01): initialize returns no
 # serverInfo field; the server logs "Initialising
@@ -3320,8 +3338,9 @@ env = { PATH = "/home/phaedrus/.local/share/theodolite/swift/swift-6.4.3-RELEASE
 # { 'prisma' }, root_markers { '.git', 'package.json' } --
 # mirrored. Diver's settings prisma.prismaFmtBinPath = ''
 # (empty = server default formatter path) is not carried:
-# the bridge expresses no per-server settings here and the
-# empty value is the default anyway. PROBE PIN: the wrapper
+# the value is the server's own default anyway, so the
+# stanza leaves settings unset (the bridge forwards stanza
+# settings where a stanza carries them). PROBE PIN: the wrapper
 # answers --version with "prisma-language-server 31.13.0"
 # (kotlin/svelte precedent) -- expect_version is that line
 # verbatim (trimmed), per the bridge probe contract.
@@ -3493,6 +3512,20 @@ env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 # server is diagnostics_owner for its claim. Readiness
 # immediate: publishes land after didOpen with no build
 # or connection step.
+# REMAINDER CURED (wave-3, 2026-12-01): derivation is now
+# suffix-aware at every named site (config::claimed_extension:
+# server_for_path, the session probe scan, didOpen language-id
+# resolution, the checker owner lookup). schema.pg.hcl derives
+# "pg.hcl" and opens under atlas-schema-postgresql — before
+# the cure an explicit-id session on it failed at didOpen
+# ("no language id for extension \"hcl\""), reproduced through
+# the bridge; after it, the planted-attribute control returns
+# its AtlasHCL diagnostic through the bridge. What does NOT
+# change: an unsuffixed .hcl name still derives "hcl" and
+# routes to terraform-ls, which is this config's own claim
+# split (the suffixed forms are Atlas's claim; bare .hcl is
+# terraform's), and the atlas.hcl project file remains
+# unclaimed by design of the same split.
 [[server]]
 id = "atlas-ls"
 binary = "/home/phaedrus/.local/share/theodolite/atlas/atlas"
@@ -3637,6 +3670,15 @@ env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 # not set" (rc=1), so the wrapper answers --version itself
 # from the installed package version (svelte-lsp
 # precedent): "cypher-language-server 2.0.0-next.40".
+# PROBE CURE (wave-3, 2026-12-01): the wrapper originally
+# printed a hard-coded literal for that version — a probe
+# that cannot fail cannot catch a wrong install (reproduced:
+# a scratch copy pointed at a package.json declaring
+# 9.9.9-repro still printed the pin). The wrapper now reads
+# the version from the installed package.json at probe time
+# and exits nonzero when it cannot be read; the probe prints
+# the pin against the real install and the foreign version
+# against the repro tree.
 # (2) LINTING IS OFF UNTIL A CLIENT PUSHES CONFIGURATION:
 # in the server's own source (src/server.ts) diagnostics
 # are produced only when settings.features.linting is
@@ -3860,7 +3902,16 @@ env = { GEM_HOME = "/home/phaedrus/.local/share/theodolite/ruby-lsp", GEM_PATH =
 # ready_timeout_ms = 300000 with thin headroom (253 s worst
 # measured); readiness first-response (serve-d precedent:
 # the handshake completes, indexing churn follows, a real
-# request succeeding is the honest ready signal). No checker
+# request succeeding is the honest ready signal). DEADLINE
+# CORRECTION (wave-3, 2026-12-01): the comparison above is
+# only half the deadline story — `initialize` is itself a
+# request governed by request_timeout_ms, and this stanza's
+# recorded initialize measurements (116 s, 190 s) straddle
+# the fixture's former 120 s value: the 190 s run exceeded
+# the governing request deadline by 70 s. The fixture now
+# sets request_timeout_ms = 300000 (see the global block),
+# inside which both recorded initializes and the worst
+# first publish fit. No checker
 # owns .jl, so this server is diagnostics_owner.
 [[server]]
 id = "julia-lsp"

@@ -11,8 +11,16 @@ rank 10):
    flag: any argv is treated as a connection attempt and it
    dies with "Connection input stream is not set" (rc=1). The
    probe below is therefore answered here from the installed
-   package's version (package.json "version":
-   "2.0.0-next.40"), the svelte-lsp precedent.
+   package's version, read from its package.json AT PROBE
+   TIME (the svelte-lsp precedent). It was a hard-coded
+   literal until the wave-3 cure (2026-12-01): a constant
+   cannot catch a wrong or drifted install — reproduced by
+   pointing a copy of this wrapper at a package.json saying
+   9.9.9-repro and watching the probe still print the pin.
+   Now the probe prints what the installed package declares
+   and fails (rc=1, nothing on stdout) when the package.json
+   cannot be read, so a broken install fails the bridge's
+   version pin instead of passing it.
 2. LINTING IS OFF UNTIL A CLIENT PUSHES CONFIGURATION. In the
    server's own source (src/server.ts), diagnostics are
    produced only when `settings?.features?.linting` is true,
@@ -58,7 +66,12 @@ import sys
 import threading
 
 REAL = "/home/phaedrus/.local/share/theodolite/cypher-language-server/node_modules/.bin/cypher-language-server"
-VERSION = "2.0.0-next.40"
+PACKAGE_JSON = os.path.join(
+    os.path.dirname(os.path.dirname(REAL)),
+    "@neo4j-cypher",
+    "language-server",
+    "package.json",
+)
 CONFIG_NOTIFICATION = {
     "jsonrpc": "2.0",
     "method": "workspace/didChangeConfiguration",
@@ -95,10 +108,27 @@ def write_frame(stream, body):
     stream.flush()
 
 
+def installed_version():
+    """The installed package's declared version, or None."""
+    try:
+        with open(PACKAGE_JSON, "r", encoding="utf-8") as handle:
+            return json.load(handle)["version"]
+    except Exception:
+        return None
+
+
 def main():
     if len(sys.argv) > 1:
         if sys.argv[1] == "--version":
-            print("cypher-language-server " + VERSION)
+            version = installed_version()
+            if not version:
+                print(
+                    "cypher-lsp: cannot read installed version from "
+                    + PACKAGE_JSON,
+                    file=sys.stderr,
+                )
+                return 1
+            print("cypher-language-server " + version)
             return 0
         os.execv(REAL, [REAL] + sys.argv[1:])
     proc = subprocess.Popen(

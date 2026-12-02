@@ -589,6 +589,9 @@ impl Config {
 
     /// Resolve the server for a file path: extension routing
     /// refined by project scope (next20-20261201 rank 20 cure).
+    /// The extension key is the suffix-aware
+    /// `server_extension_key`, so compound claimed extensions
+    /// (`pg.hcl`) route as claimed.
     /// A server whose stanza declares `root_markers` claims the
     /// file only when a marker is present in the file's
     /// directory or an ancestor of it (bounded walk,
@@ -606,10 +609,7 @@ impl Config {
     /// narrows a claim, it never silently picks between two
     /// scoped claims.
     pub fn server_for_path(&self, path: &Path) -> BridgeResult<&ServerEntry> {
-        let extension = path
-            .extension()
-            .map(|ext| ext.to_string_lossy().into_owned())
-            .unwrap_or_default();
+        let extension = self.server_extension_key(path);
         let mut scoped = self.servers.iter().filter(|entry| {
             !entry.root_markers.is_empty()
                 && entry.extensions.iter().any(|ext| ext == &extension)
@@ -644,6 +644,72 @@ impl Config {
             }
         }
     }
+
+    /// The extension key routing uses for `path`: the longest
+    /// dotted suffix of the file name that any configured server
+    /// claims as an extension, falling back to the final
+    /// extension when no claimed suffix matches (wave-3 cure,
+    /// 2026-12-01). Final-extension derivation made a claimed
+    /// compound extension unreachable — a file named
+    /// `schema.pg.hcl` derived `hcl`, which the Atlas stanza
+    /// deliberately does not claim (its bare-`hcl` key would
+    /// launder silence: Atlas validates only under its dialect
+    /// language ids), so Atlas could not open its own claimed
+    /// files even by explicit server id. Suffix-aware derivation
+    /// resolves `pg.hcl` for that name, `hcl` for a plain
+    /// `schema.hcl`, and exactly the old key for every name whose
+    /// claimed extensions are all single-component.
+    pub fn server_extension_key(&self, path: &Path) -> String {
+        let claimed: std::collections::BTreeSet<&str> = self
+            .servers
+            .iter()
+            .flat_map(|entry| entry.extensions.iter().map(String::as_str))
+            .collect();
+        claimed_extension(path, &claimed)
+    }
+
+    /// The diagnostics owner for one extension, excluding the
+    /// server being asked: the first configured server that both
+    /// claims `extension` and is marked `diagnostics_owner`
+    /// (wave-3 cure, 2026-12-01). Owner labels are scoped to the
+    /// extension actually served — the previous selection took
+    /// the first owner in the whole config, so a non-owner
+    /// response for one language could name an unrelated
+    /// language's owner (a sqls response labelled bacon-ls).
+    /// `None` — rather than a wrong name — when no server owns
+    /// the extension.
+    pub fn diagnostics_owner_for(&self, extension: &str, exclude_id: &str) -> Option<&ServerEntry> {
+        self.servers.iter().find(|entry| {
+            entry.diagnostics_owner
+                && entry.id != exclude_id
+                && entry.extensions.iter().any(|ext| ext == extension)
+        })
+    }
+}
+
+/// The longest dotted suffix of `path`'s file name present in
+/// `claimed`, longest first (`schema.pg.hcl` tries `pg.hcl`
+/// before `hcl`); the final extension when no claimed suffix
+/// matches, and an empty string when the name has no extension.
+/// A bare claimed name (`pg.hcl` as a whole file name) is a
+/// stem plus extension, not a compound extension, and derives
+/// `hcl` — compound claims match compound file names.
+pub fn claimed_extension(path: &Path, claimed: &std::collections::BTreeSet<&str>) -> String {
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut suffix_start = 0;
+    while let Some(dot) = name[suffix_start..].find('.') {
+        let candidate = &name[suffix_start + dot + 1..];
+        if claimed.contains(candidate) {
+            return candidate.to_string();
+        }
+        suffix_start += dot + 1;
+    }
+    path.extension()
+        .map(|ext| ext.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 /// Whether any of `entry`'s root markers exists in the

@@ -5,7 +5,12 @@
 //! diagnostics merged into `diagnostics`; the definition family
 //! `declaration` / `type_definition` / `implementation`;
 //! `workspace_symbols`; `code_actions` as a listing only) plus the
-//! P5 staged mutation class:
+//! wave-3 authoring reads (`completion`, `formatting` — named
+//! tools for the two LSP requests several landed stanzas
+//! advertise but no tool could reach: Air's formatting is its
+//! only feature, and sqls / Cypher / nginx completion was
+//! measured at the gate and then unreachable through the bridge)
+//! plus the P5 staged mutation class:
 //!
 //! - `rename_preview` — preview-class: it computes a rename's full
 //!   edit set and renders it as data, and applies NOTHING. SPEC §6
@@ -39,7 +44,7 @@ use crate::shaping::{
 /// mutation-class names are separate: they join this list only
 /// when the gate registers them for the connected client (P5
 /// item 2, `registered_tool_names`).
-pub const TOOL_NAMES: [&str; 13] = [
+pub const TOOL_NAMES: [&str; 15] = [
     "session_status",
     "diagnostics",
     "hover",
@@ -51,6 +56,8 @@ pub const TOOL_NAMES: [&str; 13] = [
     "document_symbols",
     "workspace_symbols",
     "code_actions",
+    "completion",
+    "formatting",
     "rename_preview",
     "session_restart",
 ];
@@ -215,6 +222,33 @@ pub fn tool_definitions(config: &Config, client_identity: Option<&str>) -> serde
             &["workspace", "server", "path", "line", "character"],
         ),
         tool(
+            "completion",
+            "Completion items at a position, in the server's own order (ranking is the \
+             server's content): label, kind, detail, and the text an acceptance would \
+             insert. Typed UnsupportedMethod when the server does not advertise \
+             completion support — several landed servers (sqls, Cypher, nginx) expose \
+             their surface only here.",
+            position_props(false),
+            &["workspace", "server", "path", "line", "character"],
+        ),
+        tool(
+            "formatting",
+            "The server's whole-document formatting edits for one file, as data: \
+             range plus replacement text per edit. Nothing is applied — applying an \
+             edit is the mutation class's business, and this tool's result is its \
+             input. Typed UnsupportedMethod when the server does not advertise \
+             formatting support. For formatter-only servers (Air) this is the \
+             server's whole surface.",
+            serde_json::json!({
+                "workspace": workspace, "server": server, "path": path,
+                "tab_size": {"type": "integer", "minimum": 1,
+                    "description": "Tab size passed to the server; defaults to 2."},
+                "insert_spaces": {"type": "boolean",
+                    "description": "Whether formatting inserts spaces; defaults to true."}
+            }),
+            &["workspace", "server", "path"],
+        ),
+        tool(
             "rename_preview",
             "Compute a rename's full edit set and render it as data: per-file sorted edit \
              lists with old text, and totals. Applies NOTHING (applied is always false); \
@@ -324,6 +358,8 @@ pub fn call_tool(
         "document_symbols" => tool_document_symbols(manager, arguments),
         "workspace_symbols" => tool_workspace_symbols(manager, arguments),
         "code_actions" => tool_code_actions(manager, arguments),
+        "completion" => tool_completion(manager, arguments),
+        "formatting" => tool_formatting(manager, arguments),
         "rename_preview" => tool_rename_preview(manager, arguments),
         "code_action_apply" => {
             // The mutation class exists for a client only when the
@@ -629,10 +665,7 @@ fn tool_checker_diagnostics(
     let diagnostics_owner = match entry.authority {
         CheckerAuthority::Owner => entry.id.clone(),
         CheckerAuthority::CrossCheck => {
-            let extension = absolute
-                .extension()
-                .map(|ext| ext.to_string_lossy().into_owned())
-                .unwrap_or_default();
+            let extension = manager.config().server_extension_key(&absolute);
             manager
                 .config()
                 .servers
@@ -709,6 +742,7 @@ fn tool_diagnostics(
     }
     let (session, server_id) = session_for(manager, arguments)?;
     session.ensure_ready(manager.config())?;
+    let mut scoped_extension: Option<String> = None;
     let only_uri = match arguments.get("path") {
         Some(path_value) => {
             let raw = path_value
@@ -717,6 +751,7 @@ fn tool_diagnostics(
                     detail: "argument \"path\" must be a string".to_string(),
                 })?;
             let absolute = resolve_within(&session.workspace_root, raw)?;
+            scoped_extension = Some(manager.config().server_extension_key(&absolute));
             let (uri, _) = session.sync_file(&absolute)?;
             Some(uri)
         }
@@ -778,6 +813,15 @@ fn tool_diagnostics(
     // Per SPEC §7.2: when the asked server is not the workspace's
     // diagnostics owner and an owner is configured, say so in
     // metadata instead of silently substituting the owner's set.
+    // The owner named is scoped to the extension actually served
+    // (wave-3 cure, 2026-12-01): the path's extension key when a
+    // path scopes the call, else any of the asked server's own
+    // claimed extensions. The previous selection took the first
+    // owner in the whole config regardless of extension, so a
+    // sqls response named bacon-ls — the Rust owner — as the
+    // "owner" of SQL diagnostics. When no server owns the scoped
+    // extension the fields are omitted: no label, not a wrong
+    // one. (The data itself was never affected; only this label.)
     let mut result = serde_json::json!({
         "server": server_id,
         "diagnostics_source": server_id,
@@ -785,18 +829,24 @@ fn tool_diagnostics(
         "count": items.len(),
         "diagnostics": items,
     });
-    if !session.entry.diagnostics_owner
-        && let Some(owner) = manager
-            .config()
-            .servers
-            .iter()
-            .find(|entry| entry.diagnostics_owner && entry.id != server_id)
-    {
-        result["diagnostics_owner"] = serde_json::Value::String(owner.id.clone());
-        result["note"] = serde_json::Value::String(format!(
-            "diagnostics shown are {}'s own push set; {} owns gate diagnostics for this estate",
-            server_id, owner.id
-        ));
+    if !session.entry.diagnostics_owner {
+        let owner = match &scoped_extension {
+            Some(extension) => manager
+                .config()
+                .diagnostics_owner_for(extension, &server_id),
+            None => session.entry.extensions.iter().find_map(|extension| {
+                manager
+                    .config()
+                    .diagnostics_owner_for(extension, &server_id)
+            }),
+        };
+        if let Some(owner) = owner {
+            result["diagnostics_owner"] = serde_json::Value::String(owner.id.clone());
+            result["note"] = serde_json::Value::String(format!(
+                "diagnostics shown are {}'s own push set; {} owns gate diagnostics for this estate",
+                server_id, owner.id
+            ));
+        }
     }
     mark_possibly_incomplete(&session, &mut result);
     enforce_budget(&result, shaped.len(), MAX_RESULT_BYTES)?;
@@ -823,6 +873,147 @@ fn tool_hover(
         "range": range.unwrap_or(serde_json::Value::Null),
     });
     mark_possibly_incomplete(&session, &mut result);
+    Ok(result)
+}
+
+/// `completion` (wave-3 addition, 2026-12-01): the server's
+/// completion items at a position. Several landed stanzas
+/// advertise completion as part of their claimed surface (sqls,
+/// Cypher, nginx) and no tool could reach it — the claim was
+/// measured at each gate by raw LSP and then stranded. Items
+/// keep the server's order: ranking is the server's content,
+/// not an outline to canonicalize. The result names the text an
+/// acceptance would insert (`insertText`, else the item's
+/// `textEdit` replacement, else the label itself).
+fn tool_completion(
+    manager: &SessionManager,
+    arguments: &serde_json::Value,
+) -> BridgeResult<serde_json::Value> {
+    let (session, params) = position_params(manager, arguments)?;
+    if !session.capability_advertised("completionProvider") {
+        return Err(BridgeError::UnsupportedMethod {
+            detail: format!(
+                "server {} does not advertise completionProvider; textDocument/completion is \
+                 unavailable, not empty",
+                session.entry.id
+            ),
+        });
+    }
+    let raw = session.request(
+        "textDocument/completion",
+        params,
+        manager.config().request_timeout_ms,
+    )?;
+    let raw_items: Vec<serde_json::Value> = if let Some(items) = raw.as_array() {
+        items.clone()
+    } else if let Some(items) = raw.get("items").and_then(serde_json::Value::as_array) {
+        items.clone()
+    } else {
+        Vec::new()
+    };
+    let items: Vec<serde_json::Value> = raw_items
+        .iter()
+        .map(|item| {
+            let label = item
+                .get("label")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let insert_text = item
+                .get("insertText")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string)
+                .or_else(|| {
+                    item.get("textEdit")
+                        .and_then(|edit| edit.get("newText"))
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_string)
+                })
+                .unwrap_or_else(|| label.clone());
+            serde_json::json!({
+                "label": label,
+                "kind": item.get("kind").cloned().unwrap_or(serde_json::Value::Null),
+                "detail": item.get("detail").cloned().unwrap_or(serde_json::Value::Null),
+                "insert_text": insert_text,
+            })
+        })
+        .collect();
+    let mut result = serde_json::json!({
+        "count": items.len(),
+        "budget_bytes": MAX_RESULT_BYTES,
+        "items": items,
+    });
+    mark_possibly_incomplete(&session, &mut result);
+    enforce_budget(&result, raw_items.len(), MAX_RESULT_BYTES)?;
+    Ok(result)
+}
+
+/// `formatting` (wave-3 addition, 2026-12-01): the server's
+/// whole-document formatting edits for one file, returned as
+/// data and applied by NOTHING — the read half of formatting,
+/// exactly as `code_actions` is the read half of the mutation
+/// class. This is formatter-only servers' whole surface (Air's
+/// stanza claims formatting and nothing else; without this tool
+/// the route existed on paper only).
+fn tool_formatting(
+    manager: &SessionManager,
+    arguments: &serde_json::Value,
+) -> BridgeResult<serde_json::Value> {
+    let (session, _) = session_for(manager, arguments)?;
+    let raw_path = require_string(arguments, "path")?;
+    let absolute = resolve_within(&session.workspace_root, &raw_path)?;
+    session.ensure_ready(manager.config())?;
+    if !session.capability_advertised("documentFormattingProvider") {
+        return Err(BridgeError::UnsupportedMethod {
+            detail: format!(
+                "server {} does not advertise documentFormattingProvider; \
+                 textDocument/formatting is unavailable, not empty",
+                session.entry.id
+            ),
+        });
+    }
+    let (uri, _) = session.sync_file(&absolute)?;
+    let tab_size = arguments
+        .get("tab_size")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(2);
+    let insert_spaces = arguments
+        .get("insert_spaces")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(true);
+    let raw = session.request(
+        "textDocument/formatting",
+        serde_json::json!({
+            "textDocument": {"uri": uri},
+            "options": {"tabSize": tab_size, "insertSpaces": insert_spaces}
+        }),
+        manager.config().request_timeout_ms,
+    )?;
+    let raw_edits: Vec<serde_json::Value> = raw.as_array().cloned().unwrap_or_default();
+    let edits: Vec<serde_json::Value> = raw_edits
+        .iter()
+        .map(|edit| {
+            serde_json::json!({
+                "range": edit
+                    .get("range")
+                    .map(|r| range_json(parse_range(r)))
+                    .unwrap_or(serde_json::Value::Null),
+                "new_text": edit
+                    .get("newText")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default(),
+            })
+        })
+        .collect();
+    let relative_uri = relativize_uri(&path_to_uri(&absolute), &session.workspace_root)?;
+    let mut result = serde_json::json!({
+        "uri": relative_uri,
+        "count": edits.len(),
+        "budget_bytes": MAX_RESULT_BYTES,
+        "edits": edits,
+    });
+    mark_possibly_incomplete(&session, &mut result);
+    enforce_budget(&result, raw_edits.len(), MAX_RESULT_BYTES)?;
     Ok(result)
 }
 

@@ -256,22 +256,26 @@ impl CheckerManager {
         if let Some(version) = self.versions.lock().unwrap().get(&entry.id) {
             return Ok(version.clone());
         }
-        let actual = run_version_probe(&entry.binary, &entry.version_probe).map_err(|failure| {
-            let detail = match failure {
-                VersionProbeFailure::Io(detail) => detail,
-                VersionProbeFailure::Timeout => "version probe exceeded its deadline".to_string(),
-                VersionProbeFailure::NonZeroExit(status) => {
-                    format!("version probe exited with {status}")
+        let actual = run_version_probe(&entry.binary, &entry.version_probe, &entry.env).map_err(
+            |failure| {
+                let detail = match failure {
+                    VersionProbeFailure::Io(detail) => detail,
+                    VersionProbeFailure::Timeout => {
+                        "version probe exceeded its deadline".to_string()
+                    }
+                    VersionProbeFailure::NonZeroExit(status) => {
+                        format!("version probe exited with {status}")
+                    }
+                    VersionProbeFailure::OutputTooLarge => {
+                        "version probe output exceeds its byte cap".to_string()
+                    }
+                };
+                BridgeError::CheckerUnavailable {
+                    checker: entry.id.clone(),
+                    detail,
                 }
-                VersionProbeFailure::OutputTooLarge => {
-                    "version probe output exceeds its byte cap".to_string()
-                }
-            };
-            BridgeError::CheckerUnavailable {
-                checker: entry.id.clone(),
-                detail,
-            }
-        })?;
+            },
+        )?;
         if actual != entry.expect_version {
             return Err(BridgeError::CheckerVersionMismatch {
                 checker: entry.id.clone(),

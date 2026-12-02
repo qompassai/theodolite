@@ -6,7 +6,7 @@
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
-use theodolite::config::{Config, MutationPosture, Readiness};
+use theodolite::config::{Config, MutationPosture, Readiness, claimed_extension};
 use theodolite::errors::BridgeError;
 use theodolite::gate::{GateDecision, HandleState, VersionState, decide};
 use theodolite::lsp::{LspMessage, read_message, write_message};
@@ -969,7 +969,12 @@ fn deployed_bridge_toml_shape_loads() {
     );
     // W-1 (Owner ruling 2026-11-29): marksman is present as the
     // Markdown feature server and must NOT own diagnostics --
-    // markdownlint-cli2-check keeps .md diagnostics ownership.
+    // no server owns .md diagnostics; markdownlint-cli2-check
+    // is the .md/.mdx cross-check checker (authority wording
+    // corrected wave-3, 2026-12-01: the earlier phrasing here
+    // and in two stanza headers called the checker the .md
+    // diagnostics "owner", conflating the owner and
+    // cross-check authority classes).
     let marksman = config
         .server_by_id("marksman")
         .expect("marksman stanza present");
@@ -1102,14 +1107,20 @@ fn deployed_bridge_toml_shape_loads() {
     assert_eq!(intelephense.extensions, ["php"]);
     assert_eq!(intelephense.expect_version, "intelephense 1.18.5");
     // Rank 9 (next20-20261201): terraform-ls owns
-    // .tf/.tfvars/.hcl diagnostics (the "Unexpected
-    // attribute" / "No declaration found" classes,
-    // source "Terraform", no code field, measured at
-    // the gate on .tf; tfvars/hcl claimed for routing
-    // -- see stanza header). The pin is the binary's
-    // verbatim `terraform-ls --version` output. A clean
-    // .tf publishes an explicit empty list under this
-    // server, so the stanza carries no
+    // .tf diagnostics (the "Unexpected attribute" /
+    // "No declaration found" classes, source "Terraform",
+    // no code field, measured at the gate on .tf).
+    // .tfvars/.hcl are claimed for routing and open under
+    // this server, but planted errors there published
+    // NOTHING in the recorded controls -- re-measured
+    // firsthand in the wave-3 cure (2026-12-01): a planted
+    // .tf error published while .tfvars and .hcl stayed
+    // silent through 40 s windows, in and out of a valid
+    // module. Diagnostics ownership in the measured sense
+    // is the .tf publish; see stanza header. The pin is
+    // the binary's verbatim `terraform-ls --version`
+    // output. A clean .tf publishes an explicit empty
+    // list under this server, so the stanza carries no
     // no_publish_means_empty_ms opt-in.
     let terraformls = config
         .server_by_id("terraform-ls")
@@ -1118,9 +1129,16 @@ fn deployed_bridge_toml_shape_loads() {
     assert_eq!(terraformls.extensions, ["tf", "tfvars", "hcl"]);
     assert_eq!(terraformls.expect_version, "0.39.1");
     // Rank 5 (theodolite-next20-20261201): elixir-lsp owns
-    // .ex/.exs diagnostics (source "Elixir", no code field;
+    // .ex diagnostics (source "Elixir", no code field;
     // CompileError + undefined-variable class, measured at
-    // the gate). The pin is the wrapper's probe answer: the
+    // the gate). .exs is claimed and opens under the same
+    // language id, but the diagnostics claim is the .ex
+    // class: the recorded measurement — re-run firsthand
+    // in the wave-3 cure (2026-12-01) — shows the same
+    // planted undefined-variable error publishing in a
+    // project .ex file and publishing only EMPTY sets in
+    // a .exs script (scripts are not compiled as project
+    // modules; see stanza header). The pin is the wrapper's probe answer: the
     // server has no --version exit path, so the wrapper
     // answers with the pinned release identity (ols
     // precedent), which matches the server's initialize
@@ -1263,10 +1281,11 @@ fn deployed_bridge_toml_shape_loads() {
     // diagnostic, source "AtlasHCL", no code field, measured
     // at the gate). The pin is the binary's verbatim
     // two-line `atlas version` output. Plain .hcl is
-    // deliberately NOT claimed (terraform-ls owns it); the
-    // suffixed claims load today but extension routing is
-    // final-extension-only, so suffix delivery is the named
-    // bridge remainder (see stanza header).
+    // deliberately NOT claimed (terraform-ls owns it).
+    // Suffix delivery was the named bridge remainder at
+    // landing; the wave-3 cure (2026-12-01) made derivation
+    // suffix-aware, and the routing assertions at the end of
+    // this test pin it (see stanza header).
     let atlasls = config
         .server_by_id("atlas-ls")
         .expect("atlas-ls stanza present");
@@ -1440,6 +1459,345 @@ fn deployed_bridge_toml_shape_loads() {
         config.server_for_path(&jl_file).expect("jl routes").id,
         "julia-lsp"
     );
+    // Wave-3 parity block (2026-12-01): the next-20 routes'
+    // FULL stanza shape, asserted exactly — binary, args,
+    // languages, language_ids, readiness — plus the env and
+    // initialization_options that carry behaviour. The
+    // pre-cure shape assertions covered only id, extensions,
+    // expect_version and the owner bit per route, so a wrong
+    // language-id value, a dropped TSDK, or a changed Atlas
+    // argv would have escaped this test entirely (wave-3
+    // finding: parity fixtures partial).
+    let lang_ids = |pairs: &[(&str, &str)]| -> std::collections::BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    };
+    let check_shape = |id: &str,
+                       binary: &str,
+                       args: &[&str],
+                       languages: &[&str],
+                       ids: &[(&str, &str)],
+                       readiness: Readiness| {
+        let entry = config
+            .server_by_id(id)
+            .unwrap_or_else(|| panic!("{id} stanza present"));
+        assert_eq!(entry.binary.to_string_lossy(), binary, "{id} binary");
+        assert_eq!(
+            entry.args.iter().map(String::as_str).collect::<Vec<_>>(),
+            args,
+            "{id} args"
+        );
+        assert_eq!(
+            entry
+                .languages
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            languages,
+            "{id} languages"
+        );
+        assert_eq!(entry.language_ids, lang_ids(ids), "{id} language_ids");
+        assert_eq!(entry.readiness, readiness, "{id} readiness");
+    };
+    let home = "/home/phaedrus/.local/share/theodolite";
+    check_shape(
+        "sqls",
+        &format!("{home}/sqls/sqls"),
+        &[],
+        &["sql"],
+        &[("sql", "sql")],
+        Readiness::Immediate,
+    );
+    check_shape(
+        "prisma-language-server",
+        &format!("{home}/bin/prisma-lsp"),
+        &[],
+        &["prisma"],
+        &[("prisma", "prisma")],
+        Readiness::Immediate,
+    );
+    check_shape(
+        "graphql-lsp",
+        &format!("{home}/graphql-lsp/node_modules/.bin/graphql-lsp"),
+        &["server", "-m", "stream"],
+        &["graphql"],
+        &[("graphql", "graphql"), ("gql", "graphql")],
+        Readiness::Immediate,
+    );
+    check_shape(
+        "dockerfile-language-server",
+        &format!("{home}/bin/dockerfile-lsp"),
+        &[],
+        &["dockerfile"],
+        &[("dockerfile", "dockerfile")],
+        Readiness::Immediate,
+    );
+    check_shape(
+        "elixir-lsp",
+        &format!("{home}/bin/elixir-lsp"),
+        &[],
+        &["elixir"],
+        &[("ex", "elixir"), ("exs", "elixir")],
+        Readiness::FirstResponse,
+    );
+    check_shape(
+        "intelephense",
+        &format!("{home}/bin/intelephense-lsp"),
+        &[],
+        &["php"],
+        &[("php", "php")],
+        Readiness::Immediate,
+    );
+    check_shape(
+        "ruby-lsp",
+        &format!("{home}/ruby-lsp/bin/ruby-lsp"),
+        &[],
+        &["ruby"],
+        &[("rb", "ruby")],
+        Readiness::Immediate,
+    );
+    check_shape(
+        "sourcekit-lsp",
+        &format!("{home}/bin/sourcekit-lsp"),
+        &[],
+        &["swift"],
+        &[("swift", "swift")],
+        Readiness::Immediate,
+    );
+    check_shape(
+        "terraform-ls",
+        &format!("{home}/terraform-ls/terraform-ls"),
+        &["serve"],
+        &["terraform", "hcl"],
+        &[
+            ("tf", "terraform"),
+            ("tfvars", "terraform-vars"),
+            ("hcl", "terraform"),
+        ],
+        Readiness::Immediate,
+    );
+    check_shape(
+        "cypher-language-server",
+        &format!("{home}/bin/cypher-lsp"),
+        &[],
+        &["cypher"],
+        &[("cypher", "cypher")],
+        Readiness::Immediate,
+    );
+    check_shape(
+        "atlas-ls",
+        &format!("{home}/atlas/atlas"),
+        &["tool", "lsp", "--stdio"],
+        &[
+            "atlas-schema-postgresql",
+            "atlas-schema-mysql",
+            "atlas-schema-sqlite",
+            "atlas-schema-clickhouse",
+            "atlas-schema-mssql",
+            "atlas-schema-redshift",
+        ],
+        &[
+            ("pg.hcl", "atlas-schema-postgresql"),
+            ("my.hcl", "atlas-schema-mysql"),
+            ("lt.hcl", "atlas-schema-sqlite"),
+            ("sqlite.hcl", "atlas-schema-sqlite"),
+            ("ch.hcl", "atlas-schema-clickhouse"),
+            ("clickhouse.hcl", "atlas-schema-clickhouse"),
+            ("ms.hcl", "atlas-schema-mssql"),
+            ("rs.hcl", "atlas-schema-redshift"),
+            ("redshift.hcl", "atlas-schema-redshift"),
+        ],
+        Readiness::Immediate,
+    );
+    check_shape(
+        "air",
+        &format!("{home}/air/air"),
+        &["language-server"],
+        &["r"],
+        &[("R", "r"), ("r", "r")],
+        Readiness::Immediate,
+    );
+    check_shape(
+        "julia-lsp",
+        &format!("{home}/bin/julia-lsp"),
+        &[],
+        &["julia"],
+        &[("jl", "julia")],
+        Readiness::FirstResponse,
+    );
+    check_shape(
+        "vue-language-server",
+        &format!("{home}/bin/vue-lsp"),
+        &[],
+        &["vue"],
+        &[("vue", "vue")],
+        Readiness::Immediate,
+    );
+    check_shape(
+        "mdx-language-server",
+        &format!("{home}/bin/mdx-lsp"),
+        &[],
+        &["mdx"],
+        &[("mdx", "mdx")],
+        Readiness::Immediate,
+    );
+    check_shape(
+        "tinymist",
+        &format!("{home}/tinymist/tinymist"),
+        &["lsp"],
+        &["typst"],
+        &[("typ", "typst")],
+        Readiness::Immediate,
+    );
+    check_shape(
+        "nginx-language-server",
+        &format!("{home}/nginx-language-server/bin/nginx-language-server"),
+        &[],
+        &["nginx"],
+        &[("conf", "nginx")],
+        Readiness::Immediate,
+    );
+    check_shape(
+        "regal",
+        &format!("{home}/bin/regal-lsp"),
+        &["language-server"],
+        &["rego"],
+        &[("rego", "rego")],
+        Readiness::Immediate,
+    );
+    check_shape(
+        "dbt-ls",
+        &format!("{home}/bin/dbt-lsp"),
+        &["--schema-sources", "config,catalog"],
+        &["sql"],
+        &[("sql", "sql")],
+        Readiness::FirstResponse,
+    );
+    // Env / init-options that carry behaviour: ruby's gem
+    // isolation (the stanza measures only its own install),
+    // sourcekit's toolchain PATH, and the MDX TSDK pointer.
+    let rubyls = config
+        .server_by_id("ruby-lsp")
+        .expect("ruby-lsp stanza present");
+    assert_eq!(
+        rubyls.env.get("GEM_HOME").map(String::as_str),
+        Some("/home/phaedrus/.local/share/theodolite/ruby-lsp")
+    );
+    assert_eq!(
+        rubyls.env.get("GEM_PATH").map(String::as_str),
+        Some("/home/phaedrus/.local/share/theodolite/ruby-lsp")
+    );
+    let sourcekitls = config
+        .server_by_id("sourcekit-lsp")
+        .expect("sourcekit-lsp stanza present");
+    assert_eq!(
+        sourcekitls.env.get("PATH").map(String::as_str),
+        Some(
+            "/home/phaedrus/.local/share/theodolite/swift/swift-6.4.3-RELEASE-ubuntu24.04/usr/bin:/usr/local/bin:/usr/bin:/bin"
+        )
+    );
+    let mdxls = config
+        .server_by_id("mdx-language-server")
+        .expect("mdx-language-server stanza present");
+    assert_eq!(
+        mdxls
+            .initialization_options
+            .as_ref()
+            .and_then(|opts| opts["typescript"]["tsdk"].as_str()),
+        Some("/usr/lib/node_modules/typescript/lib")
+    );
+    // Wave-3 deadline floor (2026-12-01): the per-request
+    // timeout governs `initialize` itself, and the Julia
+    // stanza's slowest recorded initialize is 190 s — the
+    // fixture's request deadline must clear it, with the
+    // measurement named so the bound is evidence, not taste.
+    assert!(
+        config.request_timeout_ms > 190_000,
+        "request_timeout_ms {} must clear Julia's recorded 190 s initialize",
+        config.request_timeout_ms
+    );
+    // Wave-3 owner scoping (2026-12-01): the owner named for
+    // a non-owner response is the owner OF THE EXTENSION
+    // SERVED — for sql asked of sqls that is
+    // postgres-language-server, never the config's first
+    // owner overall (bacon-ls, the pre-cure answer); an
+    // extension with no owner yields None, not a wrong name.
+    assert_eq!(
+        config
+            .diagnostics_owner_for("sql", "sqls")
+            .map(|entry| entry.id.as_str()),
+        Some("postgres-language-server")
+    );
+    assert_eq!(
+        config
+            .diagnostics_owner_for("rs", "rust-analyzer")
+            .map(|entry| entry.id.as_str()),
+        Some("bacon-ls")
+    );
+    assert!(
+        config
+            .diagnostics_owner_for("conf", "nginx-language-server")
+            .is_none()
+    );
+    assert!(config.diagnostics_owner_for("jl", "julia-lsp").is_none());
+    // Wave-3 suffix routing (2026-12-01): a compound claimed
+    // extension routes to its claimant; the unsuffixed name
+    // still routes by its final extension.
+    assert_eq!(
+        config
+            .server_for_path(Path::new("/w/schema.pg.hcl"))
+            .expect("suffixed schema routes")
+            .id,
+        "atlas-ls"
+    );
+    assert_eq!(
+        config
+            .server_for_path(Path::new("/w/schema.hcl"))
+            .expect("plain hcl routes")
+            .id,
+        "terraform-ls"
+    );
+    assert_eq!(
+        config.server_extension_key(Path::new("/w/schema.pg.hcl")),
+        "pg.hcl"
+    );
+    assert_eq!(
+        config.server_extension_key(Path::new("/w/schema.hcl")),
+        "hcl"
+    );
+}
+
+#[test]
+fn claimed_extension_prefers_the_longest_claimed_suffix() {
+    // The derivation contract in isolation (wave-3 cure):
+    // longest claimed dotted suffix wins; the final extension
+    // is the fallback; a bare compound name is stem+extension,
+    // not a compound claim.
+    let claimed: std::collections::BTreeSet<&str> = ["pg.hcl", "hcl", "rs"].into_iter().collect();
+    assert_eq!(
+        claimed_extension(Path::new("/w/schema.pg.hcl"), &claimed),
+        "pg.hcl"
+    );
+    assert_eq!(
+        claimed_extension(Path::new("/w/schema.hcl"), &claimed),
+        "hcl"
+    );
+    assert_eq!(claimed_extension(Path::new("/w/main.rs"), &claimed), "rs");
+    assert_eq!(
+        claimed_extension(Path::new("/w/pg.hcl"), &claimed),
+        "hcl",
+        "a file named exactly pg.hcl is stem pg + extension hcl"
+    );
+    let hcl_only: std::collections::BTreeSet<&str> = ["hcl"].into_iter().collect();
+    assert_eq!(
+        claimed_extension(Path::new("/w/schema.pg.hcl"), &hcl_only),
+        "hcl"
+    );
+    let none: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+    assert_eq!(claimed_extension(Path::new("/w/main.rs"), &none), "rs");
+    assert_eq!(claimed_extension(Path::new("/w/README"), &none), "");
 }
 
 // --- Server root markers (next20-20261201 rank 20 cure) -----------
