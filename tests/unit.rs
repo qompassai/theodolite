@@ -912,12 +912,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next20-20261201 rank 9: +terraform-ls server;
 /// and at theodolite-next20-20261201 rank 5: +elixir-lsp server;
 /// and at next20-20261201 rank 18: +nginx-language-server server;
-/// and at next20-20261201 rank 17: +tinymist server.)
+/// and at next20-20261201 rank 17: +tinymist server;
+/// and at next20-20261201 rank 19: +regal server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 61);
+    assert_eq!(config.servers.len(), 62);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1150,6 +1151,22 @@ fn deployed_bridge_toml_shape_loads() {
         tinymist.expect_version,
         "tinymist \nBuild Timestamp:     2026-11-03T06:19:51.256320801Z\nBuild Git Describe:  VERGEN_IDEMPOTENT_OUTPUT\nCommit SHA:          VERGEN_IDEMPOTENT_OUTPUT\nCommit Date:         None\nCommit Branch:       None\nCargo Target Triple: x86_64-unknown-linux-gnu\nTypst Version:       0.15.1\nTypst Source:        git+https://github.com/Myriad-Dreamin/typst.git?tag=tinymist/v0.15.1#59b5999da8e74e74583069408d2564fc1f9bc973"
     );
+    // Rank 19 (next20-20261201): regal owns .rego
+    // diagnostics (both parse-class rego-parse-error /
+    // regal/parse and lint-class defer-assignment /
+    // regal/performance, measured at the gate). The pin
+    // is the wrapper's single line: regal has no
+    // --version flag and `regal version` prints a
+    // seven-line build-metadata block, so the wrapper
+    // answers the probe with the pinned line (see stanza
+    // header). A clean file publishes an empty list, so
+    // no no_publish_means_empty_ms opt-in is carried.
+    let regal = config
+        .server_by_id("regal")
+        .expect("regal stanza present");
+    assert!(regal.diagnostics_owner);
+    assert_eq!(regal.extensions, ["rego"]);
+    assert_eq!(regal.expect_version, "regal 0.43.0");
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---

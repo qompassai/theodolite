@@ -2943,3 +2943,78 @@ readiness = "immediate"
 diagnostics_owner = true
 no_publish_means_empty_ms = 5000
 env = { PATH = "/home/phaedrus/.local/share/theodolite/tinymist:/usr/local/bin:/usr/bin:/bin" }
+# --- Rego: regal 0.43.0 (open-policy-agent/regal,
+# Apache-2.0; upstream release v0.43.0, published
+# 2026-09-29; official GitHub release binary
+# regal_Linux_x86_64, artifact URL
+# https://github.com/open-policy-agent/regal/releases/download/v0.43.0/regal_Linux_x86_64,
+# sha256
+# 5e7d030064e307d54e6ffa3d85b8d9052d3d40b7afa10262c86c886f8a76559d
+# -- verified against the upstream-published checksums.txt
+# at install; installed at ~/.local/share/theodolite/regal/,
+# binary regal sha256
+# 5e7d030064e307d54e6ffa3d85b8d9052d3d40b7afa10262c86c886f8a76559d
+# (the binary is the artifact, unarchived), installed
+# 2026-12-01).
+# DETERMINATION: regal is primarily a linter for Rego (the
+# OPA policy language), but it ships a full language server
+# -- the server its editor integrations drive -- and that
+# server is the Rego server of standing; diver carries both
+# a regols config (a different, older server) and a regal
+# config, and enables rego_ls (see below).
+# LAUNCH: verified from the binary's own help (2026-12-01):
+# `regal --help` lists "language-server  Run the Regal
+# Language Server" and `regal language-server --help` says
+# it listens on stdin/stdout -- so args carry the
+# language-server subcommand, stdio. Diver interplay:
+# lsp/regal_ls.lua cmd = { 'regal', 'language-server' },
+# filetypes { 'rego' }, root_markers { '.git' } -- mirrored.
+# Diver also has lsp/rego_ls.lua cmd = { 'regols' },
+# filetypes { 'rego' }, root_markers { '.git', '*.rego' }:
+# regols is a different binary and is NOT carried -- this
+# stanza pins regal, per the determination. Diver's
+# regal_ls settings (regal.formatter = 'regal fix') is an
+# editor formatting preference and is not carried -- the
+# server runs its defaults.
+# PROBE PIN (wrapper choice, kotlin precedent): regal has
+# NO --version flag (measured: it errors "unknown flag:
+# --version", exit 1), and `regal version` prints a
+# seven-line build-metadata block (Version: 0.43.0 / Go
+# Version: go1.26.0 / OPA Version: 1.21.0 / Platform:
+# linux/amd64 / Commit: 6189089... / Timestamp: ... /
+# Installed via: github.actions.local) -- the bridge probe
+# trims and exact-matches the WHOLE output, and the block's
+# non-version fields would move with any rebuild, so it
+# cannot be pinned verbatim. The stanza therefore points
+# at the wrapper ~/.local/share/theodolite/bin/regal-lsp,
+# which answers the --version probe with the single pinned
+# line "regal 0.43.0" and otherwise execs the pinned
+# binary with all bridge-supplied args.
+# Measured (raw LSP, 2026-12-01): serverInfo name "Regal",
+# version "0.43.0". BOTH diagnostics classes publish, and
+# exactly that scope is claimed: (a) parse-class -- a
+# planted parse error (`p = {` unterminated) publishes 2
+# diagnostics, code "rego-parse-error", source
+# "regal/parse", severity 1 ("unexpected eof token" and
+# "unexpected eof token: expected rule value term ...");
+# (b) lint-class -- a planted deferrable assignment
+# publishes 1 diagnostic, code "defer-assignment", source
+# "regal/performance", severity 2 ("Assignment can be
+# deferred"). A clean file publishes an EMPTY diagnostics
+# list (measured: publishDiagnostics with []), so silence
+# is not the clean signal and no_publish_means_empty_ms
+# is NOT set. No checker owns .rego, so this server is
+# diagnostics_owner. Readiness immediate: publishes land
+# on open without a build step.
+[[server]]
+id = "regal"
+binary = "/home/phaedrus/.local/share/theodolite/bin/regal-lsp"
+args = ["language-server"]
+version_probe = ["--version"]
+expect_version = "regal 0.43.0"
+languages = ["rego"]
+extensions = ["rego"]
+language_ids = { rego = "rego" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/home/phaedrus/.local/share/theodolite/regal:/usr/local/bin:/usr/bin:/bin" }
