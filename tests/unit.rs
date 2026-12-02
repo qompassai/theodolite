@@ -914,12 +914,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next20-20261201 rank 18: +nginx-language-server server;
 /// and at next20-20261201 rank 17: +tinymist server;
 /// and at next20-20261201 rank 19: +regal server;
-/// and at next20-20261201 rank 16: +mdx-language-server server.)
+/// and at next20-20261201 rank 16: +mdx-language-server server;
+/// and at next20-20261201 rank 13: +air server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 63);
+    assert_eq!(config.servers.len(), 64);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1182,6 +1183,16 @@ fn deployed_bridge_toml_shape_loads() {
     assert!(mdxls.diagnostics_owner);
     assert_eq!(mdxls.extensions, ["mdx"]);
     assert_eq!(mdxls.expect_version, "mdx-language-server 0.6.4");
+    // Rank 13 (next20-20261201): air is the R feature
+    // (formatting) server and must NOT own diagnostics --
+    // measured: this build's LSP publishes no diagnostics
+    // at all (formatting-only; see stanza header). Both
+    // extension cases are claimed (.R/.r) because bridge
+    // routing is a case-sensitive exact match.
+    let air = config.server_by_id("air").expect("air stanza present");
+    assert!(!air.diagnostics_owner);
+    assert_eq!(air.extensions, ["R", "r"]);
+    assert_eq!(air.expect_version, "air 0.13.0");
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---

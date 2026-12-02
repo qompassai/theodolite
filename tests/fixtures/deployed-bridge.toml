@@ -3085,3 +3085,72 @@ readiness = "immediate"
 diagnostics_owner = true
 initialization_options = { typescript = { tsdk = "/usr/lib/node_modules/typescript/lib" } }
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- R: air 0.13.0 (posit-dev/air, MIT; upstream release
+# 0.13.0, published 2026-11-02; official release tarball
+# air-x86_64-unknown-linux-gnu.tar.gz, sha256
+# 3909b12870df0b6a44e3f40376cd59aca373791c0abedd02dcbda7b136e4573c
+# -- verified against the upstream-published .sha256 file
+# at install; installed at ~/.local/share/theodolite/air/,
+# bin air sha256
+# 3502ca94873af3d6fff682a43ff601e5203bcc45f75d25442bbe8f07a7406736,
+# installed 2026-12-01).
+# DETERMINATION (theodolite-next20-20261201 rank 13): posit-dev
+# air is the R server of record -- a Rust formatter + language
+# server from R's own toolchain team (Posit). It is NOT the
+# older R `languageserver` package, which is a different
+# server and is not adopted here.
+# LAUNCH: `air language-server`. Diver interplay:
+# lsp/air_ls.lua cmd = { 'air', 'language-server' },
+# filetypes { 'r' } -- mirrored. Diver's on_attach
+# BufWritePre format-on-save hook is editor behaviour, not
+# a server setting; it is not carried (the bridge exposes
+# the server's formatting capability as-is).
+# PROBE PIN: `air --version` prints "air 0.13.0" --
+# expect_version is that line verbatim (trimmed), per the
+# bridge probe contract. (The serverInfo version string in
+# the initialize response reads "0.0.0" in this build and
+# is not used as the pin.)
+# Measured (raw LSP, 2026-12-01): serverInfo name "Air
+# Language Server"; capabilities are formatting ONLY
+# (documentFormattingProvider +
+# documentRangeFormattingProvider, plus text sync and
+# workspace folders). POSITIVE CONTROL in the same
+# sessions: a formatting request on an unformatted .R file
+# returned real edits (3 insertions for `x<-c(1,2)`).
+# DIAGNOSTICS -- NONE, and none are claimed: a planted
+# unclosed-paren parse error and an undefined-object line
+# published NOTHING across repeated probes (didOpen and
+# didChange, ~25 s of windows), a textDocument/diagnostic
+# pull answered -32601 "Method not found", and a clean
+# file likewise publishes nothing (silence, not an empty
+# publish -- there is no publish at all). Upstream's own
+# editor guides agree: "the Air language server currently
+# only supports formatting". The CLI does detect the
+# parse error (`air format` exits 255, "Expected `)` but
+# instead found the end of the file") but that is CLI
+# behaviour, not an LSP publish, and no checker route is
+# built on it here. So diagnostics_owner = false (the
+# marksman posture: a feature server beside no owner --
+# no checker owns .R either), and no_publish_means_empty_ms
+# is deliberately NOT set: that opt-in asserts an owner
+# whose bad files publish; this server never publishes.
+# EXTENSION CASE: bridge routing is exact case-sensitive
+# equality (src/config.rs server_for_extension;
+# src/session.rs compares Path::extension verbatim), and
+# R files conventionally carry both .R and .r, so both
+# cases are claimed (the asm-lsp s/S precedent), each
+# mapping to language id "r". Readiness immediate:
+# formatting answers without a build step.
+[[server]]
+id = "air"
+binary = "/home/phaedrus/.local/share/theodolite/air/air"
+args = ["language-server"]
+version_probe = ["--version"]
+expect_version = "air 0.13.0"
+languages = ["r"]
+extensions = ["R", "r"]
+language_ids = { R = "r", r = "r" }
+readiness = "immediate"
+diagnostics_owner = false
+env = { PATH = "/home/phaedrus/.local/share/theodolite/air:/usr/local/bin:/usr/bin:/bin" }
