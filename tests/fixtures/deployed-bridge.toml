@@ -3593,3 +3593,123 @@ language_ids = { sql = "sql" }
 readiness = "immediate"
 diagnostics_owner = false
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Cypher (Neo4j): cypher-language-server 2.0.0-next.40
+# (neo4j/cypher-language-support, Apache-2.0; npm package
+# @neo4j-cypher/language-server, bin cypher-language-server;
+# installed 2026-12-01 via `npm install --save-exact
+# @neo4j-cypher/language-server@2.0.0-next.40` into
+# ~/.local/share/theodolite/cypher-language-server/;
+# dist/cypher-language-server sha256
+# 0b338c2450ea01d6b561707120d8ac8621f10d15df77305b956b2c0a98e82d6c).
+# EARLY-STAGE, HONESTLY: upstream self-describes this server
+# as early-stage, and there is NO stable release to pin --
+# every published version is a prerelease (the 2.0.0-next.*
+# release line or dated 0.0.0-canary-* snapshots; the npm
+# `latest` dist-tag still points at a 2025-04 canary). The
+# pin is the newest versioned release, 2.0.0-next.40
+# (published 2026-10-09, the `next` dist-tag and the head of
+# the upstream language-server CHANGELOG at census).
+# ENGINE SKEW (recorded, not hidden): the package declares
+# node >=24.11.1; primo carries node v22.23.5. npm installed
+# with EBADENGINE warnings only, and the measured gate below
+# ran green on v22 -- the lint path works on the estate node
+# today, but an upstream bump could start using >=24 APIs;
+# the pin, not the system node, is what this stanza trusts.
+# Diver interplay: lsp/cypher_ls.lua cmd =
+# { 'cypher-language-server', '--stdio' }, filetypes
+# { 'cypher' }, root_markers { '.git' } -- mirrored (launch
+# shape and the single filetype). cypher_ls has a diver
+# config but is NOT in diver's enable list (determination
+# census 2026-12-01) -- the bridge route is the estate's
+# first enablement of it. EXTENSION CLAIM: only "cypher".
+# "cql" is NOT claimed: the determination's acronym trap --
+# diver's cql_ls is a different language sharing the CQL
+# acronym (Clinical Quality Language per the determination;
+# the primo diver tree's cql_ls.lua is yet another server,
+# cqlls) -- neither is Neo4j Cypher, and no server or diver
+# evidence ties the .cql extension to this server.
+# WRAPPER (bin/cypher-lsp, repo + live, md5-identical): the
+# stock server cannot be driven by the bridge as-is, for
+# three measured reasons (raw-LSP, 2026-12-01) --
+# (1) NO --version EXIT PATH: any argv is treated as a
+# connection attempt and dies "Connection input stream is
+# not set" (rc=1), so the wrapper answers --version itself
+# from the installed package version (svelte-lsp
+# precedent): "cypher-language-server 2.0.0-next.40".
+# (2) LINTING IS OFF UNTIL A CLIENT PUSHES CONFIGURATION:
+# in the server's own source (src/server.ts) diagnostics
+# are produced only when settings.features.linting is
+# true, and settings is assigned exclusively in its
+# onDidChangeConfiguration handler from
+# params.settings.neo4j. The bridge never sends
+# didChangeConfiguration (it only answers
+# workspace/configuration requests, and this server never
+# makes one). Measured consequence: with no such
+# notification a planted syntax error publishes an EMPTY
+# set, indistinguishable from a clean file. The wrapper
+# proxy cures exactly this: after forwarding the client's
+# `initialized` notification it injects one
+# workspace/didChangeConfiguration with settings
+# {"neo4j": {"features": {"linting": true}}}; every other
+# frame passes through untouched.
+# (3) THE PACKAGE OMITS ITS LINT WORKER AT THE DEFAULT
+# PATH: the server resolves join(__dirname,
+# 'lintWorker.cjs') inside its own dist/, but npm ships
+# that bundle only under the sibling
+# @neo4j-cypher/lint-worker package
+# (dist/cjs/lintWorker.cjs, self-contained -- node
+# builtins only). The install copies that bundle into the
+# server's dist/ (sha256
+# fadf250b1479ac4743474b24f7a80a5b7815d4878bc78ed0a4b716458ff4bd78,
+# identical at both paths, verified at install). The
+# designed alternative -- a client `updateLintWorker`
+# notification pointing at the sibling path -- was
+# measured and FAILED (worker MODULE_NOT_FOUND, no
+# diagnostics), so the copy is the route of record.
+# CONNECTION-FREE CLAIM (postgres precedent, binding):
+# this stanza claims ONLY the connection-free surface --
+# syntax/semantic lint diagnostics from the local worker,
+# plus the server's advertised connection-free features
+# (completion, hover, signature help, semantic tokens,
+# formatting; initialize advertises no serverInfo).
+# Schema-aware behaviour rides the Neo4jSchemaPoller,
+# which needs a live Neo4j connection (the server's
+# connectionUpdated notification); NO database is stood
+# up for this lane and none is claimed.
+# Measured (raw LSP through the wrapper, 2026-12-01): a
+# planted malformed MATCH -- "MATCH (n:Person RETURN n;"
+# -- publishes exactly 2 diagnostics, severity 1, with NO
+# code and NO source field on either (this server does
+# not emit them; recorded, not invented): "Invalid input
+# 'RETURN': expected a parameter, '&', ')', ':', 'WHERE',
+# '{' or '|'" and "Query cannot conclude with MATCH
+# (must be a RETURN clause, a FINISH clause, an update
+# clause, a unit subquery call, or a procedure call with
+# no YIELD)." A clean file ("MATCH (n:Person) RETURN n;")
+# publishes an EMPTY set explicitly, so no
+# no_publish_means_empty_ms opt-in is needed (contrast
+# ols/dart). Two measured shapes bound the claim: the
+# lint function is debounced (600 ms, one shared
+# debounced function in linting.ts), so several files
+# opened in the same instant collapse to the last one
+# linted -- sequential opens each publish; and after a
+# linting session the wrapper process dies by SIGABRT
+# during teardown on a client `exit` (direct server
+# exits 0; NOT cured -- diagnostics publish long before
+# teardown and bridge shutdown is grace-then-kill, so
+# sessions still close; recorded as a remainder).
+# No checker owns .cypher, so this server is
+# diagnostics_owner. Readiness immediate: publishes land
+# on open without a connection or a build step.
+[[server]]
+id = "cypher-language-server"
+binary = "/home/phaedrus/.local/share/theodolite/bin/cypher-lsp"
+version_probe = ["--version"]
+expect_version = "cypher-language-server 2.0.0-next.40"
+languages = ["cypher"]
+extensions = ["cypher"]
+language_ids = { cypher = "cypher" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }

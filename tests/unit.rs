@@ -921,12 +921,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at theodolite-next20-20261201 rank 2: +prisma-language-server server;
 /// and at next20-20261201 rank 3: +graphql-lsp server;
 /// and at next20-20261201 rank 12: +atlas-ls server;
-/// and at next20-20261201 rank 1: +sqls server.)
+/// and at next20-20261201 rank 1: +sqls server;
+/// and at theodolite-next20-20261201 rank 10: +cypher-language-server server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 70);
+    assert_eq!(config.servers.len(), 71);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1312,6 +1313,23 @@ fn deployed_bridge_toml_shape_loads() {
             entry.id
         ),
     }
+    // Rank 10 (theodolite-next20-20261201): cypher-language-server
+    // owns .cypher diagnostics (the planted malformed-MATCH
+    // syntax class, measured at the gate; this server emits
+    // no diagnostic code/source). The pin is the wrapper's
+    // verbatim --version line (the stock server has no
+    // version exit path). Only the cypher extension is
+    // claimed -- cql is a different language (see stanza
+    // header).
+    let cypherls = config
+        .server_by_id("cypher-language-server")
+        .expect("cypher-language-server stanza present");
+    assert!(cypherls.diagnostics_owner);
+    assert_eq!(cypherls.extensions, ["cypher"]);
+    assert_eq!(
+        cypherls.expect_version,
+        "cypher-language-server 2.0.0-next.40"
+    );
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---

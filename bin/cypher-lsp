@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""cypher-lsp -- theodolite wrapper for cypher-language-server
+2.0.0-next.40 (npm package @neo4j-cypher/language-server,
+installed into ~/.local/share/theodolite/cypher-language-server/
+on 2026-12-01).
+
+Why this wrapper exists (measured 2026-12-01, theodolite-next20
+rank 10):
+
+1. NO --version EXIT PATH. The stock server has no version
+   flag: any argv is treated as a connection attempt and it
+   dies with "Connection input stream is not set" (rc=1). The
+   probe below is therefore answered here from the installed
+   package's version (package.json "version":
+   "2.0.0-next.40"), the svelte-lsp precedent.
+2. LINTING IS OFF UNTIL A CLIENT PUSHES CONFIGURATION. In the
+   server's own source (src/server.ts), diagnostics are
+   produced only when `settings?.features?.linting` is true,
+   and `settings` is assigned exclusively in its
+   onDidChangeConfiguration handler
+   (`settings = params.settings?.neo4j`). The theodolite
+   bridge never sends workspace/didChangeConfiguration (it
+   only *answers* workspace/configuration requests, and this
+   server never makes one -- measured raw-LSP: with no
+   didChangeConfiguration a planted syntax error publishes an
+   EMPTY set, indistinguishable from a clean file). This proxy
+   cures exactly that: after forwarding the client's
+   `initialized` notification it injects one
+   workspace/didChangeConfiguration notification with
+   settings {"neo4j": {"features": {"linting": true}}}.
+   Nothing else is touched; every other frame passes through
+   in both directions.
+3. THE PUBLISHED PACKAGE OMITS ITS LINT WORKER AT THE
+   DEFAULT PATH. server.ts/linting.ts resolve the worker as
+   join(__dirname, 'lintWorker.cjs') inside the language
+   server's dist/, but the npm package ships that file only
+   under the sibling @neo4j-cypher/lint-worker package
+   (dist/cjs/lintWorker.cjs, a self-contained bundle --
+   requires only node builtins). The install therefore copies
+   that bundle into the language server's dist/ (install-time
+   copy, recorded in the stanza header). The designed
+   alternative -- a client `updateLintWorker` notification
+   pointing at the sibling path -- was measured and FAILED:
+   the worker died with MODULE_NOT_FOUND and no diagnostics
+   published. With the copy in place and (2) injected, a
+   planted error publishes its syntax diagnostics and a clean
+   file publishes an empty set (raw-LSP proven 2026-12-01).
+
+Any argv (e.g. the bridge's --version probe) is answered as
+in (1) for --version and otherwise execs the real server with
+that argv untouched. Serving is the no-argv path: the real
+server is spawned with --stdio (diver's cypher_ls cmd).
+"""
+import json
+import os
+import subprocess
+import sys
+import threading
+
+REAL = "/home/phaedrus/.local/share/theodolite/cypher-language-server/node_modules/.bin/cypher-language-server"
+VERSION = "2.0.0-next.40"
+CONFIG_NOTIFICATION = {
+    "jsonrpc": "2.0",
+    "method": "workspace/didChangeConfiguration",
+    "params": {"settings": {"neo4j": {"features": {"linting": True}}}},
+}
+
+
+def read_frame(stream):
+    headers = {}
+    while True:
+        line = stream.readline()
+        if not line:
+            return None
+        line = line.strip()
+        if not line:
+            break
+        if b":" in line:
+            key, value = line.split(b":", 1)
+            headers[key.strip().lower()] = value.strip()
+    length = int(headers.get(b"content-length", "0"))
+    if length <= 0:
+        return None
+    body = b""
+    while len(body) < length:
+        chunk = stream.read(length - len(body))
+        if not chunk:
+            return None
+        body += chunk
+    return body
+
+
+def write_frame(stream, body):
+    stream.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+    stream.flush()
+
+
+def main():
+    if len(sys.argv) > 1:
+        if sys.argv[1] == "--version":
+            print("cypher-language-server " + VERSION)
+            return 0
+        os.execv(REAL, [REAL] + sys.argv[1:])
+    proc = subprocess.Popen(
+        [REAL, "--stdio"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
+    )
+    out_lock = threading.Lock()
+    state = {"exit_seen": False}
+
+    def to_server():
+        while True:
+            body = read_frame(sys.stdin.buffer)
+            if body is None:
+                break
+            try:
+                proc.stdin.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+                proc.stdin.flush()
+            except BrokenPipeError:
+                break
+            try:
+                msg = json.loads(body)
+            except Exception:
+                msg = None
+            if isinstance(msg, dict) and msg.get("method") == "exit":
+                state["exit_seen"] = True
+            if isinstance(msg, dict) and msg.get("method") == "initialized":
+                injected = json.dumps(CONFIG_NOTIFICATION).encode()
+                try:
+                    proc.stdin.write(
+                        b"Content-Length: %d\r\n\r\n" % len(injected) + injected
+                    )
+                    proc.stdin.flush()
+                except BrokenPipeError:
+                    break
+        try:
+            proc.stdin.close()
+        except Exception:
+            pass
+
+    def to_client():
+        while True:
+            body = read_frame(proc.stdout)
+            if body is None:
+                break
+            with out_lock:
+                try:
+                    write_frame(sys.stdout.buffer, body)
+                except BrokenPipeError:
+                    break
+
+    t_server = threading.Thread(target=to_server, daemon=True)
+    t_client = threading.Thread(target=to_client, daemon=True)
+    t_server.start()
+    t_client.start()
+    rc = proc.wait()
+    t_client.join(timeout=5)
+    # NOTE (measured 2026-12-01, NOT cured): after a linting
+    # session, this wrapper process itself dies by SIGABRT
+    # during teardown on a client `exit` (the direct server,
+    # driven by a probe that closes stdin itself, exits 0;
+    # through this proxy the wait status is -6, even under
+    # setsid). The mapping below therefore rarely gets to
+    # run. Diagnostics are unaffected (they publish long
+    # before teardown), and the bridge's shutdown is
+    # grace-then-kill, so sessions still close; the quirk is
+    # recorded here and in the stanza header as a remainder
+    # for the coordinator, not silently smoothed over.
+    if rc < 0:
+        return 0 if state["exit_seen"] else 1
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())
