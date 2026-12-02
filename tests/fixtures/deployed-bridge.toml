@@ -3351,3 +3351,71 @@ language_ids = { prisma = "prisma" }
 readiness = "immediate"
 diagnostics_owner = true
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+# --- GraphQL: graphql-language-service-cli 4.0.1 (GraphQL
+# Foundation tooling, graphql/graphiql monorepo,
+# packages/graphql-language-service-cli, MIT; npm package
+# graphql-language-service-cli 4.0.1, the registry "latest"
+# dist-tag at install, published 2026-11-02; installed
+# 2026-12-01 via `npm install --save-exact
+# graphql-language-service-cli@4.0.1` into
+# ~/.local/share/theodolite/graphql-lsp/ -- the svelte-ls
+# local-npm-install precedent; the package's bin is
+# `graphql-lsp` (bin/graphql.js), backed by
+# graphql-language-service-server 3.0.x). DETERMINATION
+# (next20-20261201 rank 3): the GraphQL Foundation's own
+# language server is the only GraphQL server of standing --
+# it is the server GraphiQL and the VS Code GraphQL
+# extension drive, and diver enables it (graphql_ls).
+# LAUNCH: diver lsp/graphql_ls.lua cmd =
+# { 'graphql-lsp', 'server', '-m', 'stream' }, filetypes
+# { 'graphql', 'javascriptreact', 'typescriptreact' },
+# root_markers { '.graphqlrc*', '.graphql.config.*',
+# 'graphql.config.*' } -- cmd mirrored verbatim as the
+# stanza binary + args. The react filetypes are NOT
+# carried: embedded GraphQL inside JS/TS files belongs to
+# the TypeScript route's files, and the bridge routes by
+# extension; this stanza claims .graphql/.gql documents
+# only. Root markers are not carried either: the bridge
+# roots every session at the workspace root and spawns
+# the server there (session.rs current_dir), and the
+# server discovers its graphql-config from that cwd
+# (measured: run from any other cwd it logs "GraphQL
+# Config file is not available in the provided config
+# directory" and degrades to highlighting only, publishing
+# empty diagnostics even for invalid documents -- so the
+# diagnostics claim covers projects carrying a
+# graphql-config (.graphqlrc.yml et al.) at the workspace
+# root, which is exactly diver's root-marker set).
+# PROBE PIN: the bin answers --version itself, printing
+# exactly "4.0.1" (probed 2026-12-01) -- expect_version is
+# that verbatim, per the bridge probe contract; no wrapper
+# is needed (the astro/awk precedent, not kotlin/css).
+# Measured (raw LSP, 2026-12-01): the server returns no
+# serverInfo in its initialize result. It requires a
+# graphql-config naming a schema: with a minimal fixture
+# (.graphqlrc.yml -> schema.graphql with a two-type
+# schema, documents ./*.graphql), a planted unknown field
+# (query { nonexistentField }) publishes exactly 1
+# diagnostic, source "GraphQL: Validation", message
+# "Cannot query field \"nonexistentField\" on type
+# \"Query\"." (severity 1, no code field). The same
+# control in a .gql file publishes identically once the
+# config's documents glob covers .gql (measured), so both
+# extensions are claimed. A clean opened file publishes an
+# EMPTY diagnostics array explicitly (not silence), so no
+# no_publish_means_empty_ms opt-in is carried. No checker
+# owns .graphql/.gql, so this server is diagnostics_owner.
+# Readiness immediate: the planted control published
+# ~seconds after didOpen with no build step.
+[[server]]
+id = "graphql-lsp"
+binary = "/home/phaedrus/.local/share/theodolite/graphql-lsp/node_modules/.bin/graphql-lsp"
+args = ["server", "-m", "stream"]
+version_probe = ["--version"]
+expect_version = "4.0.1"
+languages = ["graphql"]
+extensions = ["graphql", "gql"]
+language_ids = { graphql = "graphql", gql = "graphql" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }

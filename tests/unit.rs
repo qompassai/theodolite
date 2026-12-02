@@ -918,12 +918,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next20-20261201 rank 13: +air server;
 /// and at next20-20261201 rank 15: +vue-language-server server;
 /// and at next20-20261201 rank 8: +sourcekit-lsp server;
-/// and at theodolite-next20-20261201 rank 2: +prisma-language-server server.)
+/// and at theodolite-next20-20261201 rank 2: +prisma-language-server server;
+/// and at next20-20261201 rank 3: +graphql-lsp server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 67);
+    assert_eq!(config.servers.len(), 68);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1238,6 +1239,19 @@ fn deployed_bridge_toml_shape_loads() {
     assert!(prismals.diagnostics_owner);
     assert_eq!(prismals.extensions, ["prisma"]);
     assert_eq!(prismals.expect_version, "prisma-language-server 31.13.0");
+    // Rank 3 (next20-20261201): graphql-lsp owns
+    // .graphql/.gql diagnostics (GraphQL: Validation class,
+    // measured at the gate against a fixture schema). The
+    // pin is the npm bin's verbatim `--version` output. A
+    // clean opened file publishes an explicit empty array
+    // under this server, so the stanza carries no
+    // no_publish_means_empty_ms opt-in (see stanza header).
+    let graphqlls = config
+        .server_by_id("graphql-lsp")
+        .expect("graphql-lsp stanza present");
+    assert!(graphqlls.diagnostics_owner);
+    assert_eq!(graphqlls.extensions, ["graphql", "gql"]);
+    assert_eq!(graphqlls.expect_version, "4.0.1");
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---
