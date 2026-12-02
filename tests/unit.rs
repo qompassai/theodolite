@@ -922,12 +922,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next20-20261201 rank 3: +graphql-lsp server;
 /// and at next20-20261201 rank 12: +atlas-ls server;
 /// and at next20-20261201 rank 1: +sqls server;
-/// and at theodolite-next20-20261201 rank 10: +cypher-language-server server.)
+/// and at theodolite-next20-20261201 rank 10: +cypher-language-server server;
+/// and at next20-20261201 rank 7: +ruby-lsp server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 71);
+    assert_eq!(config.servers.len(), 72);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1330,6 +1331,21 @@ fn deployed_bridge_toml_shape_loads() {
         cypherls.expect_version,
         "cypher-language-server 2.0.0-next.40"
     );
+    // Rank 7 (next20-20261201): ruby-lsp owns .rb
+    // diagnostics (Prism syntax class, measured at the gate
+    // through the pull channel -- this server's diagnostics
+    // are pull-only). The pin is the installed binstub's
+    // verbatim `ruby-lsp --version` output, the version
+    // number only. A clean opened file answers the pull with
+    // an explicit empty full report, so the stanza carries
+    // no no_publish_means_empty_ms opt-in (see stanza
+    // header).
+    let rubyls = config
+        .server_by_id("ruby-lsp")
+        .expect("ruby-lsp stanza present");
+    assert!(rubyls.diagnostics_owner);
+    assert_eq!(rubyls.extensions, ["rb"]);
+    assert_eq!(rubyls.expect_version, "0.26.11");
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---

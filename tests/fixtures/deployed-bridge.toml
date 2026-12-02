@@ -3713,3 +3713,95 @@ language_ids = { cypher = "cypher" }
 readiness = "immediate"
 diagnostics_owner = true
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Ruby: ruby-lsp 0.26.11 (Shopify/ruby-lsp, MIT; gem
+# ruby-lsp 0.26.11, the latest stable on rubygems.org at
+# install -- version_created_at 2026-08-20, gem sha256
+# 4cc8f1587237ff8c9031680b5491df901a82559eeaa1ae96863ffe700b32583d,
+# matching the rubygems.org API record for the release;
+# installed 2026-12-01 with
+# `gem install ruby-lsp -v 0.26.11 --no-user-install
+# --install-dir ~/.local/share/theodolite/ruby-lsp/
+# --bindir ~/.local/share/theodolite/ruby-lsp/bin`, pulling
+# prism 1.9.0, rbs 4.2.0, language_server-protocol 3.17.0.6,
+# logger 1.7.0 and tsort 0.2.0 into the same isolated
+# GEM_HOME; primo ruby is 3.4.13, inside ruby-lsp's
+# supported non-EOL Ruby range, measured working below).
+# DETERMINATION (next20-20261201 rank 7): Shopify's ruby-lsp
+# is the Ruby server of standing -- first-party, the server
+# diver enables as ruby_ls (solargraph_ls is also enabled in
+# diver but is the older alternative and was not chosen).
+# LAUNCH: plain stdio, no args, no wrapper: the installed
+# binstub bin/ruby-lsp answers --version itself and execs
+# the server on bare invocation. The stanza env pins
+# GEM_HOME/GEM_PATH to the isolated install because primo
+# ALSO carries a system ruby-lsp 0.26.11 (root-installed
+# 2026-11-08, /usr/bin/ruby-lsp) -- same version today, but
+# the binstub would resolve it through the default gem path
+# if the system gem ever moved; the env pin makes this
+# stanza measure only its own install (the raw probe below
+# ran under exactly this env).
+# PROBE PIN: `ruby-lsp --version` prints exactly "0.26.11"
+# (the version number only) -- expect_version is that
+# verbatim (trimmed), per the bridge probe contract.
+# Diver interplay: lsp/ruby_ls.lua cmd = { 'ruby-lsp' },
+# filetypes { 'eruby', 'ruby' }, root_markers { '.git',
+# '.ruby-version', 'Gemfile', 'Gemfile.lock' } -- cmd and
+# the ruby filetype mirrored. NOT carried: eruby (diver's
+# eruby filetype serves .erb templates; no .erb diagnostics
+# were measured, so .erb is not claimed), diver's
+# init_options (enabledFeatures all-true, which is the
+# server's own default surface; featuresConfiguration
+# inlayHint tuning; the indexing block with its excluded
+# gems/patterns, formatter and rubocop linter picks -- all
+# editor/project tuning the bridge does not carry; the
+# server runs its defaults), its format-on-save BufWritePre
+# autocmd and RubyLspDeps user command (editor behaviour),
+# and root_markers/single_file_support (editor rooting, not
+# bridge fields).
+# Measured (raw LSP, 2026-12-01): serverInfo name "Ruby
+# LSP", version "0.26.11"; the server advertises
+# diagnosticProvider and its diagnostics are PULL-ONLY --
+# publishDiagnostics is used only to clear a closed file's
+# set (server source, requests/diagnostics.rb + server.rb
+# at 0.26.11); two push probes (120 s and 180 s windows)
+# published NOTHING for a planted syntax error, and the
+# bridge's P3 pull channel is the evidence channel here.
+# A planted syntax error (unterminated `def broken(`) in an
+# opened .rb file answers a textDocument/diagnostic pull
+# with a full report of 4 items, ALL source "Prism" (the
+# server's syntax backend is the Prism parser) and NO code
+# field: severity 1 "unexpected string literal; expected a
+# `)` to close the parameters", severity 1 "unexpected
+# end-of-input, assuming it is closing the parent top level
+# context", severity 1 "expected an `end` to close the
+# `def` statement", plus one severity 2 Prism warning. Only
+# this syntax class is claimed; no undefined-name class was
+# measured as a separate control. A clean
+# opened file answers the pull with kind "full", items []
+# -- an explicit empty report, so NO
+# no_publish_means_empty_ms opt-in is carried.
+# WORKSPACE EXPECTATION (measured): in a workspace with no
+# top-level Gemfile the server generates a composed bundle
+# (.ruby-lsp/Gemfile naming ruby-lsp + debug) and runs
+# `bundle install` for it at startup, then indexes the
+# workspace (progress token indexing-progress; warm-cache
+# measured: initialize 1.8 s, indexing end 5.4 s, first
+# pull answered 7.4 s from start; the first-ever run in a
+# workspace also performs the bundle step, ~11 s to
+# initialize). No database or other service connection is
+# involved. No checker owns .rb, so this server is
+# diagnostics_owner. Readiness immediate: the pull channel
+# is advertised at initialize and the bridge's settle wait
+# drains the indexing progress before pulling.
+[[server]]
+id = "ruby-lsp"
+binary = "/home/phaedrus/.local/share/theodolite/ruby-lsp/bin/ruby-lsp"
+version_probe = ["--version"]
+expect_version = "0.26.11"
+languages = ["ruby"]
+extensions = ["rb"]
+language_ids = { rb = "ruby" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { GEM_HOME = "/home/phaedrus/.local/share/theodolite/ruby-lsp", GEM_PATH = "/home/phaedrus/.local/share/theodolite/ruby-lsp", PATH = "/home/phaedrus/.local/share/theodolite/ruby-lsp/bin:/usr/local/bin:/usr/bin:/bin" }
