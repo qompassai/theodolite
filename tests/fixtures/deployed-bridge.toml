@@ -3154,3 +3154,72 @@ language_ids = { R = "r", r = "r" }
 readiness = "immediate"
 diagnostics_owner = false
 env = { PATH = "/home/phaedrus/.local/share/theodolite/air:/usr/local/bin:/usr/bin:/bin" }
+
+# --- Vue: vue-language-server 3.3.14 (@vue/language-server,
+# vuejs/language-tools, MIT; npm package @vue/language-server
+# 3.3.14, bin vue-language-server, latest stable as of
+# 2026-12-01; installed pinned --save-exact into
+# ~/.local/share/theodolite/vue-language-server/ on 2026-12-01)
+# via wrapper ~/.local/share/theodolite/bin/vue-lsp (the server
+# only serves with --stdio; the wrapper passes the --version
+# probe through to the real bin, which prints exactly
+# "3.3.14", and execs the proxy below for serving).
+# HYBRID MODE (the rank-15 question, measured 2026-12-01):
+# vue-language-server runs hybrid mode by default -- it asks
+# the LSP client for TypeScript project info via a
+# `tsserver/request` notification and awaits a matching
+# `tsserver/response` (@vue/language-server lib/server.js
+# sendTsServerRequest / getLanguageService). Diver's
+# lsp/vue_ls.lua answers by forwarding to a ts_ls / vtsls /
+# typescript-tools client (its on_init tsserver/request
+# handler); the bridge CANNOT express that forwarding -- its
+# notification handler drops every server notification except
+# publishDiagnostics / $/progress / experimental/serverStatus
+# (session.rs handle_notification), so an unproxied session
+# hangs awaiting projectInfo and publishes NOTHING (measured
+# raw, both with and without initializationOptions
+# typescript.tsdk). The wrapper therefore execs
+# vue-lsp-proxy.js (installed beside the server, sha256
+# 0f1804aa05a3ac011d046600edddfa2002e6807ed7d87ff9052e5f490e7aa59e),
+# which forwards all traffic verbatim except tsserver/request,
+# which it answers itself with a null body ([[id, null]], the
+# shape Diver's handler sends). A null projectInfo makes the
+# server fall back to its simple standalone project service.
+# The proxy pins the estate TypeScript via the CLI form
+# --tsdk=/usr/lib/node_modules/typescript/lib (typescript
+# 6.0.3, tsserverlibrary.js verified present; the Astro
+# stanza's initialization_options pin is the same endpoint --
+# for this server the CLI --tsdk is the documented selector,
+# README "Specify TypeScript SDK path"). Diver's root_markers
+# { package.json } are workspace posture, not carried.
+# MEASURED (raw LSP through the wrapper, client never
+# answering tsserver/request -- the bridge shape, 2026-12-01):
+# serverInfo name "@vue/language-server", version "3.3.14";
+# a planted template error (missing end tag on a <span>)
+# publishes exactly 1 diagnostic, code 24, source "vue"
+# ("Element is missing end tag."); a clean .vue file
+# publishes [] explicitly (no silence), so no
+# no_publish_means_empty_ms opt-in is needed.
+# NAMED REMAINDER (hybrid gap): in the null-answered fallback,
+# script TypeScript diagnostics do NOT surface -- a planted
+# type error (number = "not a number") and a planted syntax
+# error in <script setup lang="ts"> both publish []. Full
+# hybrid semantics need bridge-side tsserver/request
+# forwarding to a real TypeScript server (the Diver route);
+# until that bridge work lands, this stanza owns .vue
+# diagnostics for the measured template/Vue-compiler class
+# only, and callers must not read a clean publish as a clean
+# script. No checker owns .vue, so diagnostics_owner = true
+# within that measured scope. Readiness immediate: publishes
+# land on open without a build step.
+[[server]]
+id = "vue-language-server"
+binary = "/home/phaedrus/.local/share/theodolite/bin/vue-lsp"
+version_probe = ["--version"]
+expect_version = "3.3.14"
+languages = ["vue"]
+extensions = ["vue"]
+language_ids = { vue = "vue" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }

@@ -915,12 +915,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next20-20261201 rank 17: +tinymist server;
 /// and at next20-20261201 rank 19: +regal server;
 /// and at next20-20261201 rank 16: +mdx-language-server server;
-/// and at next20-20261201 rank 13: +air server.)
+/// and at next20-20261201 rank 13: +air server;
+/// and at next20-20261201 rank 15: +vue-language-server server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 64);
+    assert_eq!(config.servers.len(), 65);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1193,6 +1194,18 @@ fn deployed_bridge_toml_shape_loads() {
     assert!(!air.diagnostics_owner);
     assert_eq!(air.extensions, ["R", "r"]);
     assert_eq!(air.expect_version, "air 0.13.0");
+    // Rank 15 (next20-20261201): vue-language-server owns
+    // .vue diagnostics for the measured template class
+    // (code 24, source "vue", via the null-answering
+    // tsserver proxy wrapper; script TS diagnostics are
+    // the named hybrid remainder -- see stanza header).
+    // The pin is the real bin's verbatim `--version`.
+    let vuels = config
+        .server_by_id("vue-language-server")
+        .expect("vue-language-server stanza present");
+    assert!(vuels.diagnostics_owner);
+    assert_eq!(vuels.extensions, ["vue"]);
+    assert_eq!(vuels.expect_version, "3.3.14");
 }
 
 // --- Checker parser goldens (design §9.1.2/9.1.4, §9.2.4, §9.2.6) ---
