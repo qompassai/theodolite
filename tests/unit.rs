@@ -906,12 +906,13 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next-languages-20261129 set 6: +jdtls server;
 /// and at next-languages-20261129 set 4: +metals server;
 /// and at next-languages-20261129 set 10: +just-lsp server;
-/// and at next-languages-20261130 set 11: +dart-lsp server.)
+/// and at next-languages-20261130 set 11: +dart-lsp server;
+/// and at next20-20261201 rank 4: +dockerfile-language-server server.)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 55);
+    assert_eq!(config.servers.len(), 56);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -1048,6 +1049,24 @@ fn deployed_bridge_toml_shape_loads() {
     assert_eq!(
         dartls.expect_version,
         "Dart SDK version: 3.14.1 (stable) (Tue Nov 17 00:01:24 2026 -0800) on \"linux_x64\""
+    );
+    // Rank 4 (next20-20261201): dockerfile-language-server
+    // owns .dockerfile diagnostics (code 38 /
+    // dockerfile-utils class, measured at the gate). The
+    // pin is the wrapper's verbatim probe line (the server
+    // has no --version exit path). A clean opened file
+    // publishes an empty list under this server, so the
+    // stanza carries no no_publish_means_empty_ms opt-in
+    // (see stanza header). Bare `Dockerfile` basenames are
+    // NOT claimed: bridge routing is extension-only.
+    let dockerfilels = config
+        .server_by_id("dockerfile-language-server")
+        .expect("dockerfile-language-server stanza present");
+    assert!(dockerfilels.diagnostics_owner);
+    assert_eq!(dockerfilels.extensions, ["dockerfile"]);
+    assert_eq!(
+        dockerfilels.expect_version,
+        "dockerfile-language-server 0.15.0"
     );
 }
 

@@ -2508,3 +2508,77 @@ readiness = "immediate"
 diagnostics_owner = true
 no_publish_means_empty_ms = 5000
 env = { PATH = "/home/phaedrus/.local/share/theodolite/dart-sdk/bin:/usr/local/bin:/usr/bin:/bin" }
+
+# --- Dockerfile: dockerfile-language-server 0.15.0
+# (rcjsuen/dockerfile-language-server, MIT; npm package
+# dockerfile-language-server-nodejs 0.15.0, the latest stable
+# on the npm registry at install, 2026-12-01; installed via
+# `npm install --save-exact
+# dockerfile-language-server-nodejs@0.15.0` into
+# ~/.local/share/theodolite/dockerfile-language-server/,
+# installed 2026-12-01). DETERMINATION (next-20 rank 4):
+# rcjsuen's server is the Dockerfile server of standing --
+# the upstream of the VS Code Docker extension's original
+# language features, npm-distributed with bin
+# `docker-langserver`. LAUNCH: the server only serves with
+# --stdio and has no --version exit path (measured: any argv
+# without --stdio dies in vscode-languageserver with
+# "Connection input stream is not set"), so the stanza
+# binary is the bin/dockerfile-lsp wrapper (svelte-lsp
+# precedent), which answers the probe from the pinned
+# package version and execs docker-langserver --stdio.
+# PROBE PIN: the wrapper prints "dockerfile-language-server
+# 0.15.0" -- expect_version is that line verbatim (trimmed),
+# per the bridge probe contract.
+# ROUTING GAP (measured in src/config.rs + src/session.rs):
+# the bridge routes by Path::extension() ONLY -- there is
+# no basename/filename-pattern matching anywhere in the
+# routing code. A bare `Dockerfile` has no extension and
+# `Dockerfile.<x>` has extension "<x>", so neither can be
+# claimed by any stanza; only `*.dockerfile` files (which
+# includes `Dockerfile.dockerfile`) route here. The server
+# itself serves the extensionless basename fine (measured:
+# a file named exactly `Dockerfile`, opened with languageId
+# "dockerfile", published the planted diagnostic), so the
+# gap is bridge routing, not the server; closing it needs
+# basename routing in the bridge, which is out of this
+# stanza's scope and is recorded here honestly.
+# Diver interplay: lsp/docker_ls.lua is NOT this server --
+# it drives docker/docker-language-server (Go, cmd
+# `docker-langserver start --stdio`), filetypes
+# { 'dockerfile' }, with compose/bake root markers and
+# dockerfileExperimental/docker settings; none of that is
+# carried (different server, editor-UX settings). Diver's
+# lsp/dockercompose_ls.lua drives Microsoft's
+# compose-language-service (`docker-compose-langserver
+# --stdio`, filetype yaml.docker-compose) -- a SEPARATE
+# server. COMPOSE VERDICT (measured, raw LSP): this server
+# does NOT serve Compose -- a docker-compose.yaml opened
+# against it was parsed as a Dockerfile and published 5
+# Dockerfile diagnostics ("Unknown instruction: SERVICES:"
+# etc.). Compose is therefore NOT claimed here; it remains
+# a named remainder needing its own server stanza.
+# Measured (raw LSP, 2026-12-01): initialize returns
+# capabilities only (no serverInfo); a planted unknown
+# instruction (BOGUSINSTRUCTION) in a .dockerfile publishes
+# exactly 1 diagnostic, code 38, source "dockerfile-utils",
+# severity 1 ("Unknown instruction: BOGUSINSTRUCTION"); a
+# clean .dockerfile publishes an EMPTY diagnostics list
+# (the server does publish for clean opened files), so no
+# no_publish_means_empty_ms opt-in is carried -- unlike the
+# dart/ols silence case, absence of a publish here is not
+# conflated with an empty result. No checker owns
+# .dockerfile, so this server is diagnostics_owner.
+# Readiness immediate: publishes land on open without a
+# build step.
+[[server]]
+id = "dockerfile-language-server"
+binary = "/home/phaedrus/.local/share/theodolite/bin/dockerfile-lsp"
+version_probe = ["--version"]
+expect_version = "dockerfile-language-server 0.15.0"
+languages = ["dockerfile"]
+extensions = ["dockerfile"]
+language_ids = { dockerfile = "dockerfile" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
