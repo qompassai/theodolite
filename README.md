@@ -206,3 +206,7 @@ cargo fmt --check
 The parity gate (`tests/parity.rs`) compares bridge diagnostics
 against standalone bacon-ls byte-for-byte; it skips loudly where no
 bacon-ls binary exists and runs for real on primo.
+
+## License
+
+This repository is licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for the full text.
