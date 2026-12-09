@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+title: "theodolite"
+abstract: "Headless, deterministic LSP bridge MCP server: pinned language-server sessions exposed as bounded read tools for editor-free contexts."
+authors:
+  - name: "Qompass AI"
+version: 0.3.0
+date-released: 2026-12-08
+repository-code: "https://github.com/Qompass/theodolite"
+license: Apache-2.0
