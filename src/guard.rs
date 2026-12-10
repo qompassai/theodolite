@@ -29,8 +29,12 @@
 //!   so a probe can continue with modern frames
 //! - unknown methods → `-32601` with the baseline's exact message
 //!   (`method not supported by theodolite: {method}`); only
-//!   `server/discover`, `ping`, `tools/list`, and `tools/call`
-//!   frames are forwarded
+//!   `server/discover`, `ping`, `tools/list`, `tools/call`,
+//!   `resources/list`, and shape-validated `resources/read`
+//!   frames are forwarded (the two resource methods arrived with
+//!   the MCP Apps surface, SEP-1865: the session board is a
+//!   `ui://` resource; before it, the guard answered both with
+//!   `-32601` and no resource could ever reach the SDK)
 //! - notifications (no `id`) are dropped silently, exactly as the
 //!   baseline dropped them — unexecuted in both
 //!
@@ -62,6 +66,7 @@ pub const MAX_LINE_BYTES: usize = 2 * 1024 * 1024;
 const PARSE_ERROR: i32 = -32700;
 const INVALID_REQUEST: i32 = -32600;
 const METHOD_NOT_FOUND: i32 = -32601;
+const INVALID_PARAMS: i32 = -32602;
 const UNSUPPORTED_PROTOCOL_VERSION: i32 = -32022;
 
 /// Stdout shared by the guard (its own error frames) and the pump
@@ -162,16 +167,29 @@ fn requested_version(params: Option<&Value>) -> Value {
 
 /// The success answer to a modern-version `initialize`: the same
 /// identity the handler reports (era, name, crate version) and the
-/// same capabilities shape `server/discover` advertises (tools
-/// only). Kept beside the refusal so the two answers can never
-/// disagree about the era: both are built from [`MODERN_VERSION`].
+/// same capabilities shape `server/discover` advertises (tools +
+/// resources, with the MCP Apps extension — the literals here are
+/// `crate::app`'s `UI_EXTENSION_ID` / `APP_MIME_TYPE`, duplicated
+/// because the guard is the byte-level front door and stays
+/// dependency-light; the unit test below pins them to the app
+/// module's values). Kept beside the refusal so the two answers
+/// can never disagree about the era: both are built from
+/// [`MODERN_VERSION`].
 fn initialize_result_frame(id: Value) -> Value {
     json!({
         "jsonrpc": "2.0",
         "id": id,
         "result": {
             "protocolVersion": MODERN_VERSION,
-            "capabilities": {"tools": {}},
+            "capabilities": {
+                "tools": {},
+                "resources": {},
+                "extensions": {
+                    "io.modelcontextprotocol/ui": {
+                        "mimeTypes": ["text/html;profile=mcp-app"]
+                    }
+                }
+            },
             "serverInfo": {"name": "theodolite", "version": env!("CARGO_PKG_VERSION")}
         }
     })
@@ -272,10 +290,14 @@ fn classify(line: &[u8], handshake: &mut Option<Value>) -> Action {
                 Action::Respond(unsupported_version_frame(id, requested))
             }
         }
-        "server/discover" | "ping" | "tools/list" => {
+        "server/discover" | "ping" | "tools/list" | "resources/list" => {
             Action::Forward(stamp_meta(normalize_params(value), handshake))
         }
         "tools/call" => Action::Forward(stamp_meta(normalize_call(value), handshake)),
+        "resources/read" => match validate_read(&value) {
+            Ok(()) => Action::Forward(stamp_meta(value, handshake)),
+            Err(message) => Action::Respond(error_frame(id, INVALID_PARAMS, message)),
+        },
         other => Action::Respond(error_frame(
             id,
             METHOD_NOT_FOUND,
@@ -312,6 +334,22 @@ fn params_map(value: &mut Value) -> &mut serde_json::Map<String, Value> {
         .get_mut("params")
         .and_then(Value::as_object_mut)
         .expect("params normalized to an object")
+}
+
+/// Shape-check a `resources/read` frame (the MCP Apps enabling
+/// fix, SEP-1865): a read without a string `uri` is refused here
+/// with `-32602` and the message `resources/read requires a uri`,
+/// the way the pilot's guard refuses it — a well-shaped read is
+/// forwarded to the handler, which owns the unknown-URI refusal.
+fn validate_read(value: &Value) -> Result<(), &'static str> {
+    match value
+        .get("params")
+        .filter(|params| params.is_object())
+        .and_then(|params| params.get("uri"))
+    {
+        Some(Value::String(uri)) if !uri.is_empty() => Ok(()),
+        _ => Err("resources/read requires a uri"),
+    }
 }
 
 /// Reproduce the baseline's `tools/call` degradation: params/name/
@@ -556,7 +594,12 @@ mod tests {
         match classify(init.as_bytes(), &mut handshake) {
             Action::Respond(f) => {
                 assert_eq!(f["result"]["protocolVersion"], "2026-07-28");
-                assert_eq!(f["result"]["capabilities"], json!({"tools": {}}));
+                assert_eq!(f["result"]["capabilities"]["tools"], json!({}));
+                assert_eq!(f["result"]["capabilities"]["resources"], json!({}));
+                assert_eq!(
+                    f["result"]["capabilities"]["extensions"]["io.modelcontextprotocol/ui"]["mimeTypes"],
+                    json!(["text/html;profile=mcp-app"])
+                );
                 assert_eq!(f["result"]["serverInfo"]["name"], "theodolite");
                 assert_eq!(
                     f["result"]["serverInfo"]["version"],
@@ -698,16 +741,46 @@ mod tests {
             Action::Forward(f) => assert_eq!(f["params"], json!({})),
             other => panic!("expected forward, got {other:?}"),
         }
-        // Resources are not part of this surface: the baseline had
-        // none, so the guard answers with its message.
+    }
+
+    #[test]
+    fn resources_frames_forward_and_reads_are_shape_validated() {
+        // resources/list forwards (params normalized like the
+        // other list methods).
         match classify_str("{\"id\":5,\"method\":\"resources/list\",\"params\":{}}") {
-            Action::Respond(f) => {
-                assert_eq!(
-                    f["error"]["message"],
-                    "method not supported by theodolite: resources/list"
-                );
-            }
-            other => panic!("expected respond, got {other:?}"),
+            Action::Forward(_) => {}
+            other => panic!("expected forward, got {other:?}"),
         }
+        // A well-shaped resources/read forwards untouched.
+        match classify_str(
+            "{\"id\":6,\"method\":\"resources/read\",\"params\":{\"uri\":\"ui://theodolite/session-board\"}}",
+        ) {
+            Action::Forward(f) => {
+                assert_eq!(f["params"]["uri"], "ui://theodolite/session-board")
+            }
+            other => panic!("expected forward, got {other:?}"),
+        }
+        // Missing params, empty params, and a non-string uri are
+        // all refused at the guard with the pilot's exact shape.
+        for frame in [
+            "{\"id\":7,\"method\":\"resources/read\",\"params\":{}}",
+            "{\"id\":8,\"method\":\"resources/read\"}",
+            "{\"id\":9,\"method\":\"resources/read\",\"params\":{\"uri\":7}}",
+            "{\"id\":10,\"method\":\"resources/read\",\"params\":{\"uri\":\"\"}}",
+        ] {
+            match classify_str(frame) {
+                Action::Respond(f) => {
+                    assert_eq!(f["error"]["code"], INVALID_PARAMS);
+                    assert_eq!(f["error"]["message"], "resources/read requires a uri");
+                }
+                other => panic!("expected respond for {frame}, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn guard_apps_literals_match_the_app_module() {
+        assert_eq!(crate::app::UI_EXTENSION_ID, "io.modelcontextprotocol/ui");
+        assert_eq!(crate::app::APP_MIME_TYPE, "text/html;profile=mcp-app");
     }
 }

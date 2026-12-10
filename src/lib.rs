@@ -15,6 +15,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod app;
 pub mod checker;
 pub mod checker_glslang;
 pub mod config;

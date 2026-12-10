@@ -1486,6 +1486,21 @@ impl SessionManager {
         Ok(session)
     }
 
+    /// Every live session, sorted by (server, workspace) for a
+    /// deterministic board rendering. Peek-only: enumerating the
+    /// board never starts a session (the MCP Apps render bound).
+    pub fn live_sessions(&self) -> Vec<(PathBuf, String, Arc<Session>)> {
+        let guard = self.sessions.lock().unwrap_or_else(|p| p.into_inner());
+        let mut out: Vec<(PathBuf, String, Arc<Session>)> = guard
+            .iter()
+            .map(|((workspace, server), session)| {
+                (workspace.clone(), server.clone(), Arc::clone(session))
+            })
+            .collect();
+        out.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+        out
+    }
+
     /// Look up a session without starting it (for `session_status`
     /// on a never-started key).
     pub fn peek(&self, workspace_root: &Path, server_id: &str) -> Option<Arc<Session>> {
