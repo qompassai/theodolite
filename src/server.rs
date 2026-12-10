@@ -41,14 +41,16 @@ use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
 
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
-    InitializeResult, ListToolsResult, PaginatedRequestParams, ProtocolVersion, ServerCapabilities,
-    Tool,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ExtensionCapabilities,
+    Implementation, InitializeResult, ListResourcesResult, ListToolsResult, PaginatedRequestParams,
+    ProtocolVersion, ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult,
+    ResourceContents, ServerCapabilities, Tool,
 };
 use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer, ServerHandler};
 use serde_json::{Value, json};
 
+use crate::app;
 use crate::session::SessionManager;
 use crate::tools;
 
@@ -105,7 +107,16 @@ fn tool_definitions(manager: &SessionManager) -> Vec<Tool> {
             let Value::Object(schema) = definition["inputSchema"].clone() else {
                 unreachable!("tool definition carries an object inputSchema");
             };
-            Tool::new(name, description, schema)
+            let mut tool = Tool::new(name, description, schema);
+            if tool.name == "diagnostics" {
+                // The MCP Apps link (SEP-1865): the session +
+                // diagnostics board renders this tool's data (with
+                // session_status's) — the link rides the DEFINITION
+                // (tools/list), never a call result, and no tool's
+                // text result changes in any way.
+                tool.meta = Some(app::tool_ui_meta());
+            }
+            tool
         })
         .collect()
 }
@@ -161,7 +172,14 @@ impl ServerHandler for TheodoliteServer {
         server_info.version = env!("CARGO_PKG_VERSION").to_string();
         let mut info = InitializeResult::default();
         info.protocol_version = ProtocolVersion::V_2026_07_28;
-        info.capabilities = ServerCapabilities::builder().enable_tools().build();
+        let mut capabilities = ServerCapabilities::builder()
+            .enable_tools()
+            .enable_resources()
+            .build();
+        let mut extensions = ExtensionCapabilities::new();
+        extensions.insert(app::UI_EXTENSION_ID.to_string(), app::extension_settings());
+        capabilities.extensions = Some(extensions);
+        info.capabilities = capabilities;
         info.server_info = server_info;
         info
     }
@@ -180,6 +198,47 @@ impl ServerHandler for TheodoliteServer {
             tools: tool_definitions(&self.manager),
             ..Default::default()
         })
+    }
+
+    async fn list_resources(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListResourcesResult, ErrorData> {
+        Ok(ListResourcesResult {
+            resources: vec![app::board_resource()],
+            ..Default::default()
+        })
+    }
+
+    async fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ReadResourceResponse, ErrorData> {
+        if request.uri != app::BOARD_URI {
+            return Err(ErrorData::invalid_params(
+                format!("unknown resource: {}", request.uri),
+                None,
+            ));
+        }
+        let manager = Arc::clone(&self.manager);
+        let outcome = tokio::task::spawn_blocking(move || app::render_board(&manager)).await;
+        match outcome {
+            Ok(html) => Ok(
+                ReadResourceResult::new(vec![ResourceContents::TextResourceContents {
+                    uri: app::BOARD_URI.to_string(),
+                    mime_type: Some(app::APP_MIME_TYPE.to_string()),
+                    text: html,
+                    meta: Some(app::resource_ui_meta()),
+                }])
+                .into(),
+            ),
+            Err(join) => Err(ErrorData::internal_error(
+                format!("render task failed: {join}"),
+                None,
+            )),
+        }
     }
 
     async fn call_tool(
@@ -228,6 +287,32 @@ mod tests {
             ProtocolVersion::V_2026_07_28.as_str(),
             crate::guard::MODERN_VERSION
         );
+    }
+
+    #[test]
+    fn capabilities_advertise_the_apps_extension() {
+        // The handler cannot build a SessionManager without a
+        // config fixture here; the advertisement shape itself is
+        // asserted against the constructors get_info uses, and
+        // the end-to-end advertisement is proven over the wire
+        // in tests/apps.rs.
+        let mut capabilities = ServerCapabilities::builder()
+            .enable_tools()
+            .enable_resources()
+            .build();
+        let mut extensions = ExtensionCapabilities::new();
+        extensions.insert(app::UI_EXTENSION_ID.to_string(), app::extension_settings());
+        capabilities.extensions = Some(extensions);
+        assert!(capabilities.tools.is_some(), "tools capability kept");
+        assert!(
+            capabilities.resources.is_some(),
+            "resources capability added"
+        );
+        let extensions = capabilities.extensions.as_ref().expect("extensions");
+        let ui = extensions
+            .get(app::UI_EXTENSION_ID)
+            .expect("Apps extension advertised");
+        assert_eq!(ui["mimeTypes"], json!([app::APP_MIME_TYPE]));
     }
 
     #[test]

@@ -30,7 +30,7 @@
   "defaultOutputModes": [
     "application/json"
   ],
-  "description": "Headless LSP bridge MCP server: pinned language-server sessions as bounded read tools, plus two mutation tools (code_action_apply, rename_apply) registered only for clients the mutation gate admits. Theodolite owns its own pinned server sessions for editor-free contexts (workers, gates, sandbox agents) and never touches an editor; diagnostics carry per-diagnostic channel provenance. This card is a discovery record and capability manifest for catalogues, registries, and client-config generators; Theodolite does not expose an A2A endpoint.",
+  "description": "Headless LSP bridge MCP server: pinned language-server sessions as bounded read tools, plus two mutation tools (code_action_apply, rename_apply) registered only for clients the mutation gate admits. Theodolite owns its own pinned server sessions for editor-free contexts (workers, gates, sandbox agents) and never touches an editor; diagnostics carry per-diagnostic channel provenance. An MCP Apps surface (io.modelcontextprotocol/ui, ui://theodolite/session-board) renders the pinned sessions and per-file diagnostics as a board for hosts that support it; the same state remains available as ordinary tool text. This card is a discovery record and capability manifest for catalogues, registries, and client-config generators; Theodolite does not expose an A2A endpoint.",
   "documentationUrl": "https://github.com/qompassai/theodolite",
   "name": "Theodolite",
   "provider": {
@@ -59,7 +59,7 @@
       ]
     },
     {
-      "description": "Document and workspace symbol outlines, code-action listings, rename previews, and the gate-conditional mutation tools (document_symbols, workspace_symbols, code_actions, rename_preview, code_action_apply, rename_apply). The code_actions listing itself returns no edit or command payloads and executes nothing; code_action_apply and rename_apply are registered only when the mutation gate (gate::decide, in src/gate.rs) admits the calling client — config mutation posture gated and the client's initialize clientInfo name on the config mutation allowlist — and every apply is re-decided by the gate at apply time. For clients the gate does not admit, the mutation tools are absent from tools/list and rename is preview-only.",
+      "description": "Document and workspace symbol outlines, code-action listings, rename previews, and the gate-conditional mutation tools (document_symbols, workspace_symbols, code_actions, rename_preview, code_action_apply, rename_apply). The code_actions listing itself returns no edit or command payloads and executes nothing; code_action_apply and rename_apply are registered only when the mutation gate (gate::decide, in src/gate.rs) admits the calling client \u2014 config mutation posture gated and the client's initialize clientInfo name on the config mutation allowlist \u2014 and every apply is re-decided by the gate at apply time. For clients the gate does not admit, the mutation tools are absent from tools/list and rename is preview-only.",
       "id": "lsp-symbols",
       "name": "Symbols and previews",
       "tags": [
@@ -76,5 +76,5 @@
       "url": "~/.local/bin/theodolite"
     }
   ],
-  "version": "0.3.0"
+  "version": "0.4.0"
 }

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.0 - 2026-12-09
+
+- **MCP Apps surface (SEP-1865, `io.modelcontextprotocol/ui`).**
+  One read-only App: the LSP session + diagnostics board at
+  `ui://theodolite/session-board` — pinned language-server
+  sessions (phase, alive/dead, expected/actual versions) with
+  per-file diagnostics, rendered at read time from live session
+  state. The server advertises the extension with
+  `mimeTypes: ["text/html;profile=mcp-app"]`, enables resources,
+  and links the board from the `diagnostics` tool definition
+  (`_meta.ui.resourceUri`). CSP allows no external origins and
+  no host permissions are requested. The era guard now forwards
+  `resources/list` and shape-validates `resources/read`
+  (URI-less reads are refused at the guard with `-32602`).
+  Additive only: every tool's text result is byte-identical
+  with and without the extension, proven by the two-session
+  protocol proof in `tests/apps.rs`.
+
 ## 1.1.0 - 2026-11-27
 
 - **Checker v1: `[[checker]]` config kind (Decision 23).** A new

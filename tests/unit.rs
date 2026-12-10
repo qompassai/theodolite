@@ -985,7 +985,9 @@ fn deployed_bridge_toml_shape_loads() {
     // diagnostics; bib is deliberately NOT claimed (a
     // standalone clean .bib carries an "Unused entry" hint,
     // so it has no clean baseline to gate).
-    let texlab = config.server_by_id("texlab").expect("texlab stanza present");
+    let texlab = config
+        .server_by_id("texlab")
+        .expect("texlab stanza present");
     assert!(texlab.diagnostics_owner);
     assert_eq!(texlab.extensions, ["tex"]);
     assert_eq!(texlab.expect_version, "texlab 5.26.0");
@@ -1043,7 +1045,9 @@ fn deployed_bridge_toml_shape_loads() {
     // is offline-by-construction (COURSIER_MODE=offline in
     // the stanza env and the wrapper; pre-check proven under
     // bwrap --unshare-net, see stanza header).
-    let metals = config.server_by_id("metals").expect("metals stanza present");
+    let metals = config
+        .server_by_id("metals")
+        .expect("metals stanza present");
     assert!(metals.diagnostics_owner);
     assert_eq!(metals.extensions, ["scala"]);
     assert_eq!(metals.expect_version, "metals 1.6.9");
@@ -1192,9 +1196,7 @@ fn deployed_bridge_toml_shape_loads() {
     // answers the probe with the pinned line (see stanza
     // header). A clean file publishes an empty list, so
     // no no_publish_means_empty_ms opt-in is carried.
-    let regal = config
-        .server_by_id("regal")
-        .expect("regal stanza present");
+    let regal = config.server_by_id("regal").expect("regal stanza present");
     assert!(regal.diagnostics_owner);
     assert_eq!(regal.extensions, ["rego"]);
     assert_eq!(regal.expect_version, "regal 0.43.0");
@@ -1293,7 +1295,17 @@ fn deployed_bridge_toml_shape_loads() {
     assert!(atlasls.diagnostics_owner);
     assert_eq!(
         atlasls.extensions,
-        ["pg.hcl", "my.hcl", "lt.hcl", "sqlite.hcl", "ch.hcl", "clickhouse.hcl", "ms.hcl", "rs.hcl", "redshift.hcl"]
+        [
+            "pg.hcl",
+            "my.hcl",
+            "lt.hcl",
+            "sqlite.hcl",
+            "ch.hcl",
+            "clickhouse.hcl",
+            "ms.hcl",
+            "rs.hcl",
+            "redshift.hcl"
+        ]
     );
     assert_eq!(
         atlasls.expect_version,
