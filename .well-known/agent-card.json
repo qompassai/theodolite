@@ -11,7 +11,7 @@
               "--config",
               "~/.local/share/theodolite/bridge.toml"
             ],
-            "command": "~/.local/bin/theodolite",
+            "command": "/opt/theodolite/bin/theodolite",
             "protocolEra": "2026-07-28",
             "transport": "stdio"
           },
@@ -73,7 +73,7 @@
     {
       "protocolBinding": "https://qompass.ai/extensions/mcp-interface/v1",
       "protocolVersion": "1.0",
-      "url": "~/.local/bin/theodolite"
+      "url": "/opt/theodolite/bin/theodolite"
     }
   ],
   "version": "0.4.0"

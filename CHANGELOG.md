@@ -1,4 +1,7 @@
 # Changelog
+## Unreleased
+
+- Fleet shape cure (2026-12-11): agent card invocation now names the installed member `/opt/theodolite/bin/theodolite` (was `~/.local/bin/theodolite`). No code change.
 
 ## 0.4.0 - 2026-12-09
 
