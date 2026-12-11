@@ -27,9 +27,6 @@
         "mcpCatalog": "https://qompass.ai/solutions/mcp-servers/",
         "contact": "mailto:map@qompass.ai",
         "githubOrganization": "https://github.com/qompassai",
-        "githubMaintainer": "https://github.com/PhaedrusFlow",
-        "gitlabMaintainer": "https://gitlab.com/PhaedrusFlow",
-        "cratesIoMaintainer": "https://crates.io/users/PhaedrusFlow",
         "huggingFace": "https://huggingface.co/qompass",
         "orcid": "https://orcid.org/0000-0002-0302-4812",
         "zenodoCommunity": "https://zenodo.org/communities/qompassai"
