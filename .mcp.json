@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "theodolite": {
+      "command": "/opt/theodolite/bin/theodolite",
+      "args": [
+        "--config",
+        "~/.local/share/theodolite/bridge.toml"
+      ]
+    }
+  }
+}
