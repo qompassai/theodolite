@@ -44,7 +44,7 @@ use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ExtensionCapabilities,
     Implementation, InitializeResult, ListResourcesResult, ListToolsResult, PaginatedRequestParams,
     ProtocolVersion, ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult,
-    ResourceContents, ServerCapabilities, Tool,
+    ResourceContents, ServerCapabilities, Tool, ToolAnnotations,
 };
 use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer, ServerHandler};
@@ -108,6 +108,18 @@ fn tool_definitions(manager: &SessionManager) -> Vec<Tool> {
                 unreachable!("tool definition carries an object inputSchema");
             };
             let mut tool = Tool::new(name, description, schema);
+            // Fleet tool annotations (§1 adoption, 2026-12-12):
+            // the definition's `annotations` object (tools.rs,
+            // derived from handler behaviour) becomes the rmcp
+            // ToolAnnotations, all five fields set.
+            let annotations = &definition["annotations"];
+            tool.annotations = Some(ToolAnnotations::from_raw(
+                annotations["title"].as_str().map(str::to_owned),
+                annotations["readOnlyHint"].as_bool(),
+                annotations["destructiveHint"].as_bool(),
+                annotations["idempotentHint"].as_bool(),
+                annotations["openWorldHint"].as_bool(),
+            ));
             if tool.name == "diagnostics" {
                 // The MCP Apps link (SEP-1865): the session +
                 // diagnostics board renders this tool's data (with

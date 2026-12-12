@@ -79,6 +79,51 @@ pub fn registered_tool_names(config: &Config, client_identity: Option<&str>) -> 
     names
 }
 
+/// Fleet tool annotations (§1 adoption, 2026-12-12): every tool
+/// carries a title plus all four hints, derived from the handler's
+/// actual behaviour (see `call_tool` dispatch). The read class is
+/// pure query against the session (read-only, non-destructive,
+/// idempotent, closed local domain). The exceptions:
+///
+/// - `session_restart` — the only respawn path: it tears down the
+///   live (workspace, server) session (process + state) and starts
+///   a fresh one, so it is a destructive write and no restart is a
+///   no-op repeat (a new process every call).
+/// - `code_action_apply` / `rename_apply` — the gated mutation
+///   class: both write file contents through the applier
+///   (overwrite/replace), so destructive; neither is repeat-safe
+///   (apply handles are single-use, and a rename's source symbol is
+///   gone after the first apply).
+pub fn tool_annotations(name: &str) -> serde_json::Value {
+    let (title, read_only, destructive, idempotent): (&str, bool, bool, bool) = match name {
+        "session_status" => ("Session Status", true, false, true),
+        "diagnostics" => ("Diagnostics", true, false, true),
+        "hover" => ("Hover", true, false, true),
+        "definition" => ("Definition", true, false, true),
+        "declaration" => ("Declaration", true, false, true),
+        "type_definition" => ("Type Definition", true, false, true),
+        "implementation" => ("Implementation", true, false, true),
+        "references" => ("References", true, false, true),
+        "document_symbols" => ("Document Symbols", true, false, true),
+        "workspace_symbols" => ("Workspace Symbols", true, false, true),
+        "code_actions" => ("Code Actions", true, false, true),
+        "completion" => ("Completion", true, false, true),
+        "formatting" => ("Formatting", true, false, true),
+        "rename_preview" => ("Rename Preview", true, false, true),
+        "session_restart" => ("Session Restart", false, true, false),
+        "code_action_apply" => ("Apply Code Action", false, true, false),
+        "rename_apply" => ("Apply Rename", false, true, false),
+        _ => ("Unknown Tool", true, false, true),
+    };
+    serde_json::json!({
+        "title": title,
+        "readOnlyHint": read_only,
+        "destructiveHint": destructive,
+        "idempotentHint": idempotent,
+        "openWorldHint": false
+    })
+}
+
 /// JSON schemas for `tools/list`. Every tool names its workspace
 /// explicitly and (except `session_status` on unstarted sessions)
 /// syncs the file it names before asking the server anything. The
@@ -113,6 +158,7 @@ pub fn tool_definitions(config: &Config, client_identity: Option<&str>) -> serde
         serde_json::json!({
             "name": name,
             "description": description,
+            "annotations": tool_annotations(name),
             "inputSchema": {
                 "type": "object",
                 "properties": properties,
