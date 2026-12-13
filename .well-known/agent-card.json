@@ -4,18 +4,40 @@
       {
         "description": "This agent's interface is MCP over stdio, not A2A. The card is a capability manifest and discovery record, not an A2A endpoint declaration; no A2A endpoint exists for this agent. The params carry the invocation facts a client config generator needs to wire this server from the card alone.",
         "params": {
+          "generatedFrom": {
+            "date": "2026-12-12",
+            "generator": "gunsmith 0.7.0",
+            "sourceCommit": "28da0cf"
+          },
           "implementation": "rmcp",
           "interface": "mcp",
           "invocation": {
             "args": [
               "--config",
-              "~/.local/share/theodolite/bridge.toml"
+              "/home/phaedrus/.local/share/theodolite/bridge.toml"
             ],
             "command": "/opt/theodolite/bin/theodolite",
             "protocolEra": "2026-07-28",
             "transport": "stdio"
           },
-          "registryName": "ai.qompass/theodolite"
+          "registryName": "ai.qompass/theodolite",
+          "tools": [
+            "code_actions",
+            "completion",
+            "declaration",
+            "definition",
+            "diagnostics",
+            "document_symbols",
+            "formatting",
+            "hover",
+            "implementation",
+            "references",
+            "rename_preview",
+            "session_restart",
+            "session_status",
+            "type_definition",
+            "workspace_symbols"
+          ]
         },
         "required": false,
         "uri": "https://qompass.ai/extensions/mcp-interface/v1"
@@ -39,33 +61,35 @@
   },
   "skills": [
     {
-      "description": "Session status and restart for the pinned language-server sessions, and diagnostics (push accumulation merged with pull where the server advertises it) with channel provenance (session_status, session_restart, diagnostics).",
+      "description": "Session status and restart for the pinned language-server sessions, and diagnostics (diagnostics, session_restart, session_status).",
       "id": "lsp-diagnostics",
       "name": "Diagnostics and sessions",
       "tags": [
-        "mcp",
-        "lsp",
-        "diagnostics"
+        "mcp"
       ]
     },
     {
-      "description": "Hover, definition, declaration, type definition, implementation, and references from the pinned server session (hover, definition, declaration, type_definition, implementation, references).",
+      "description": "Hover, definition, declaration, type definition, implementation, and references from the pinned server session (declaration, definition, hover, implementation, references, type_definition).",
       "id": "lsp-navigation",
       "name": "Code navigation",
       "tags": [
-        "mcp",
-        "lsp",
-        "navigation"
+        "mcp"
       ]
     },
     {
-      "description": "Document and workspace symbol outlines, code-action listings, rename previews, and the gate-conditional mutation tools (document_symbols, workspace_symbols, code_actions, rename_preview, code_action_apply, rename_apply). The code_actions listing itself returns no edit or command payloads and executes nothing; code_action_apply and rename_apply are registered only when the mutation gate (gate::decide, in src/gate.rs) admits the calling client \u2014 config mutation posture gated and the client's initialize clientInfo name on the config mutation allowlist \u2014 and every apply is re-decided by the gate at apply time. For clients the gate does not admit, the mutation tools are absent from tools/list and rename is preview-only.",
+      "description": "Document and workspace symbol outlines, code-action listings, rename previews, and the gate-conditional mutation tools (code_actions, document_symbols, rename_preview, workspace_symbols).",
       "id": "lsp-symbols",
       "name": "Symbols and previews",
       "tags": [
-        "mcp",
-        "lsp",
-        "symbols"
+        "mcp"
+      ]
+    },
+    {
+      "description": "completion: Completion items at a position, in the server's own order (ranking is the server's content): label, kind, detail, and the text an acceptance would insert; formatting: The server's whole-document formatting edits for one file, as data: range plus replacement text per edit (completion, formatting).",
+      "id": "theodolite-surface",
+      "name": "theodolite surface",
+      "tags": [
+        "mcp"
       ]
     }
   ],

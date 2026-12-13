@@ -1,40 +1,42 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "ai.qompass/theodolite",
-  "title": "Theodolite",
-  "description": "Headless LSP bridge MCP server: pinned language-server sessions as bounded read tools, plus an MCP Apps session + diagnostics board (ui://theodolite/session-board).",
-  "version": "0.4.0",
-  "websiteUrl": "https://qompass.ai/solutions/theodolite/",
-  "repository": {
-    "url": "https://github.com/qompassai/theodolite",
-    "source": "github"
-  },
-  "packages": [
-    {
-      "registryType": "cargo",
-      "identifier": "theodolite",
-      "version": "0.4.0",
-      "transport": {
-        "type": "stdio"
-      }
-    }
-  ],
   "_meta": {
     "io.modelcontextprotocol.registry/publisher-provided": {
       "ai.qompass/identity": {
-        "publisher": "Qompass AI",
         "about": "https://qompass.ai/about",
-        "mcpCatalog": "https://qompass.ai/solutions/mcp-servers/",
         "contact": "mailto:map@qompass.ai",
         "githubOrganization": "https://github.com/qompassai",
-        "githubMaintainer": "https://github.com/PhaedrusFlow",
-        "gitlabMaintainer": "https://gitlab.com/PhaedrusFlow",
-        "cratesIoMaintainer": "https://crates.io/users/PhaedrusFlow",
         "huggingFace": "https://huggingface.co/qompass",
+        "mcpCatalog": "https://qompass.ai/solutions/mcp-servers/",
         "orcid": "https://orcid.org/0000-0002-0302-4812",
+        "publisher": "Qompass AI",
         "zenodoCommunity": "https://zenodo.org/communities/qompassai"
       },
-      "versionNote": "0.4.0: MCP Apps surface lands (SEP-1865) \u2014 one ui:// session + diagnostics board rendered at read time from live pinned-session state, linked from the diagnostics tool definition; all tool text results unchanged."
+      "ai.qompass/theodolite/generated-from": {
+        "date": "2026-12-12",
+        "generator": "gunsmith 0.7.0",
+        "sourceCommit": "28da0cf"
+      },
+      "versionNote": "0.4.0: MCP Apps surface lands (SEP-1865) — one ui:// session + diagnostics board rendered at read time from live pinned-session state, linked from the diagnostics tool definition; all tool text results unchanged."
     }
-  }
+  },
+  "description": "Headless LSP bridge MCP server: pinned language-server sessions as bounded read tools, plus an MCP Apps session + diagnostics board (ui://theodolite/session-board).",
+  "name": "ai.qompass/theodolite",
+  "packages": [
+    {
+      "identifier": "theodolite",
+      "registryType": "cargo",
+      "transport": {
+        "type": "stdio"
+      },
+      "version": "0.4.0"
+    }
+  ],
+  "repository": {
+    "source": "github",
+    "url": "https://github.com/qompassai/theodolite"
+  },
+  "title": "Theodolite",
+  "version": "0.4.0",
+  "websiteUrl": "https://qompass.ai/solutions/theodolite/"
 }
