@@ -164,6 +164,18 @@ struct Inner {
     last_sync_seq: u64,
     last_progress_end_seq: u64,
     last_quiescent_seq: u64,
+    /// Set when a diagnostics settle has completed on one of its
+    /// designed answer paths (post-sync evidence, the opted-in
+    /// silence contract, an advertised pull channel, or the
+    /// vacuous no-documents case after a workspace presentation).
+    /// The tools layer's quiescence marker counts this as the
+    /// server having demonstrably answered: the settle predicate's
+    /// own evidence classes are the quiescence evidence for
+    /// servers that never emit `serverStatus` or `$/progress`
+    /// signals (bacon-ls under its Bacon backend is the measured
+    /// case — it publishes per presented document and nothing
+    /// else, so the marker could never clear for it before).
+    diagnostics_settled: bool,
     /// Wall-clock stamp of the most recent CONTENT sync
     /// (didOpen/didChange/didClose: a presentation of bytes the
     /// server must analyze). didSave re-assertions deliberately
@@ -228,6 +240,7 @@ impl SessionState {
                 last_sync_seq: 0,
                 last_progress_end_seq: 0,
                 last_quiescent_seq: 0,
+                diagnostics_settled: false,
                 last_content_sync_at: None,
                 progress_completed: 0,
                 server_capabilities: serde_json::Value::Null,
@@ -638,9 +651,13 @@ impl Session {
     }
 
     /// Whether the server has ever reported quiescence evidence in
-    /// this session: a completed `$/progress` cycle, or a
+    /// this session: a completed `$/progress` cycle, a
     /// `serverStatus` quiescent=true report (the notification
-    /// handler stamps `last_quiescent_seq` only on the true edge).
+    /// handler stamps `last_quiescent_seq` only on the true edge),
+    /// or a diagnostics settle completed on one of its designed
+    /// answer paths (stamped by `wait_diagnostics_settled` — the
+    /// settle predicate's evidence classes are the only answer
+    /// signals a per-document push publisher ever sends).
     /// Slice 0 (SPEC §3): under `immediate` readiness a tool result
     /// served while this is false may predate workspace load, so
     /// the tools layer marks it `possibly_incomplete` — an empty
@@ -648,7 +665,7 @@ impl Session {
     /// empty (the Love Dolls shape).
     pub fn quiescence_ever_reported(&self) -> bool {
         let inner = self.state.lock();
-        inner.last_quiescent_seq > 0 || inner.last_progress_end_seq > 0
+        inner.last_quiescent_seq > 0 || inner.last_progress_end_seq > 0 || inner.diagnostics_settled
     }
 
     /// Send one request and wait for its response with a deadline.
@@ -895,14 +912,99 @@ impl Session {
     /// `only_uri` is given, from the push accumulation. Waits for the
     /// settle predicate first (SPEC section 6 as revisited by P4
     /// item 2): stability AND post-sync evidence — see
-    /// `wait_diagnostics_settled`.
+    /// `wait_diagnostics_settled`. The unscoped form first presents
+    /// the workspace's documents (`sync_workspace_documents`):
+    /// without a presentation, a per-document push publisher has
+    /// nothing to publish about, and the settle predicate's
+    /// vacuous branch would serve the empty accumulation as if it
+    /// were the workspace's answer.
     pub fn diagnostics(
         &self,
         config: &Config,
         only_uri: Option<&str>,
     ) -> BridgeResult<Vec<Diagnostic>> {
+        if only_uri.is_none() {
+            self.sync_workspace_documents()?;
+        }
         self.wait_diagnostics_settled(config, only_uri)?;
         Ok(self.collect_diagnostics(only_uri))
+    }
+
+    /// Present every workspace document this entry serves to the
+    /// server: a bounded, deterministic walk in the
+    /// `find_probe_file` discipline — directory entries sorted
+    /// before use, dot-named entries skipped, bounded by
+    /// `PROBE_SCAN_MAX_DEPTH` / `PROBE_SCAN_MAX_ENTRIES` —
+    /// syncing each file whose name matches a claimed extension.
+    /// Sync is idempotent (an unchanged open document is not
+    /// re-presented), so a repeat unscoped call costs a walk, not
+    /// a re-analysis. One file's sync failure does not sink the
+    /// walk — the remaining files are still presented, and the
+    /// settle wait fails loudly if no evidence arrives for what
+    /// was presented — unless every matched file failed, in which
+    /// case the first failure is the call's error: a workspace
+    /// whose documents all refuse presentation has no answer to
+    /// serve, vacuous or otherwise.
+    fn sync_workspace_documents(&self) -> BridgeResult<()> {
+        let mut stack: Vec<(PathBuf, usize)> = vec![(self.workspace_root.clone(), 0)];
+        let mut scanned: usize = 0;
+        let mut presented: usize = 0;
+        let mut first_error: Option<BridgeError> = None;
+        while let Some((dir, depth)) = stack.pop() {
+            let mut entries: Vec<PathBuf> = Vec::new();
+            let Ok(read) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in read {
+                let Ok(entry) = entry else { continue };
+                entries.push(entry.path());
+            }
+            entries.sort();
+            let mut subdirs: Vec<PathBuf> = Vec::new();
+            for path in entries {
+                scanned += 1;
+                if scanned > PROBE_SCAN_MAX_ENTRIES {
+                    return Ok(());
+                }
+                let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                    continue;
+                };
+                if name.starts_with('.') {
+                    continue;
+                }
+                if path.is_dir() {
+                    if depth < PROBE_SCAN_MAX_DEPTH {
+                        subdirs.push(path);
+                    }
+                } else if self.entry.extensions.iter().any(|claimed| {
+                    claimed
+                        == &crate::config::claimed_extension(
+                            &path,
+                            &self.entry.extensions.iter().map(String::as_str).collect(),
+                        )
+                }) {
+                    match self.sync_file(&path) {
+                        Ok(_) => presented += 1,
+                        Err(error) => {
+                            if first_error.is_none() {
+                                first_error = Some(error);
+                            }
+                        }
+                    }
+                }
+            }
+            // Push reversed so the lexicographically first subdir
+            // is popped first: a depth-first walk in name order.
+            for subdir in subdirs.into_iter().rev() {
+                stack.push((subdir, depth + 1));
+            }
+        }
+        if presented == 0
+            && let Some(error) = first_error
+        {
+            return Err(error);
+        }
+        Ok(())
     }
 
     /// The push accumulation for an advisory consumer that feeds it
@@ -1165,6 +1267,10 @@ impl Session {
     ///
     /// The vacuous case: no document was ever synced in this
     /// session, so no publish is owed and stability alone settles.
+    /// The unscoped `diagnostics` read presents the workspace's
+    /// documents before waiting, so for that read the vacuous
+    /// case means the workspace holds no presentable documents
+    /// for this server — a true empty, not an unasked question.
     /// A server offering none of these surfaces never settles and
     /// the call fails with the typed `ServerNotReady` at the ready
     /// deadline — a loud error in place of a confident empty set.
@@ -1217,6 +1323,12 @@ impl Session {
                 )
             };
             if in_flight == 0 && last_generation == Some(generation) && evidence {
+                // The server has demonstrably answered (see the
+                // predicate docs): stamp the session evidence the
+                // quiescence marker reads, so a result served from
+                // this settle is not marked as possibly predating
+                // the answer it was just settled on.
+                self.state.lock().diagnostics_settled = true;
                 return Ok(());
             }
             if !evidence
@@ -1229,7 +1341,10 @@ impl Session {
                 // The opted-in server's empty set, reported as
                 // silence (see the predicate docs above). The
                 // accumulation the caller collects next is the
-                // answer; for a clean file it is empty.
+                // answer; for a clean file it is empty. The
+                // opted-in silence contract is itself the server's
+                // answer, so it stamps the same session evidence.
+                self.state.lock().diagnostics_settled = true;
                 return Ok(());
             }
             last_generation = Some(generation);

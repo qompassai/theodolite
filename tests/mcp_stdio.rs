@@ -461,6 +461,37 @@ fn diagnostics_waits_for_second_wave_and_sorts() {
 }
 
 #[test]
+fn diagnostics_unscoped_presents_the_workspace() {
+    // Regression (theodolite-bridge-fix, 2026-12-12): the fake's
+    // "normal" mode publishes only for documents it is given, the
+    // bacon-ls shape. An unscoped diagnostics call on a fresh
+    // session presented nothing, so the settle predicate's
+    // vacuous branch served the empty accumulation forever —
+    // every lane that asked the workspace question got count 0
+    // with the quiescence flag on. The bridge must present the
+    // workspace's documents itself: no hover sync first here.
+    let dir = temp_dir("unscoped-presents");
+    let ws = make_workspace(&dir);
+    let config = write_fake_config(&dir, "normal", "", &[]);
+    let mut bridge = Bridge::spawn(&config);
+    let args = serde_json::json!({"workspace": ws.to_string_lossy(), "server": "fake"});
+    let (is_error, result) = bridge.call_tool("diagnostics", args.clone());
+    assert!(!is_error, "{result}");
+    assert_eq!(result["count"], 2, "{result}");
+    assert_eq!(result["diagnostics"][0]["message"], "second wave error");
+    assert_eq!(result["diagnostics"][1]["message"], "first wave warning");
+    // The settle completed on the publish evidence, so the result
+    // is a proven answer, not a flagged one.
+    assert!(result.get("possibly_incomplete").is_none(), "{result}");
+    // Presentation is idempotent: a repeat unscoped call serves
+    // the same accumulation without re-presentation churn.
+    let (is_error, again) = bridge.call_tool("diagnostics", args);
+    assert!(!is_error, "{again}");
+    assert_eq!(again["count"], 2, "{again}");
+    bridge.shutdown();
+}
+
+#[test]
 fn pull_diagnostics_merge_with_push_provenance() {
     let dir = temp_dir("pull-merge");
     let ws = make_workspace(&dir);
