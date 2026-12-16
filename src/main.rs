@@ -3,7 +3,9 @@
 //! over stdio until the transport closes.
 //!
 //! Usage: `theodolite --config <bridge.toml>`
-//! (or set `THEODOLITE_CONFIG`).
+//! (or set `THEODOLITE_CONFIG`; with neither, the default config at
+//! `$XDG_CONFIG_HOME/theodolite/theodolite.toml` is read when it
+//! exists).
 //!
 //! As of 0.2.0 (WS2 Wave 4 of the MCP standardization program,
 //! decision D-113) the MCP framing runs on rmcp, the official Rust
@@ -149,12 +151,78 @@ fn parse_config_path() -> Result<PathBuf, String> {
                 .ok_or_else(|| "--config needs a path value".to_string())?;
             Ok(PathBuf::from(value))
         }
-        Some("--help") | Some("-h") => Err("usage: theodolite --config <bridge.toml>".to_string()),
+        Some("--help") | Some("-h") => Err(
+            "usage: theodolite --config <bridge.toml> (or THEODOLITE_CONFIG, or the default $XDG_CONFIG_HOME/theodolite/theodolite.toml)"
+                .to_string(),
+        ),
         Some(other) => Err(format!("unknown argument {other:?}")),
-        None => std::env::var("THEODOLITE_CONFIG")
-            .map(PathBuf::from)
-            .map_err(|_| {
-                "no config: pass --config <bridge.toml> or set THEODOLITE_CONFIG".to_string()
-            }),
+        None => match std::env::var("THEODOLITE_CONFIG") {
+            Ok(value) => Ok(PathBuf::from(value)),
+            Err(_) => {
+                let default = default_config_path();
+                if default.is_file() {
+                    Ok(default)
+                } else {
+                    Err("no config: pass --config <bridge.toml> or set THEODOLITE_CONFIG"
+                        .to_string())
+                }
+            }
+        },
+    }
+}
+
+/// The XDG config home: `$XDG_CONFIG_HOME` when set and non-empty,
+/// else `$HOME/.config`. `None` when neither is available.
+fn config_home(xdg: Option<&str>, home: Option<&str>) -> Option<PathBuf> {
+    match xdg {
+        Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
+        _ => home.map(|h| PathBuf::from(h).join(".config")),
+    }
+}
+
+/// The default config path for the given homes:
+/// `<config-home>/theodolite/theodolite.toml`.
+fn xdg_config_path(xdg: Option<&str>, home: Option<&str>) -> PathBuf {
+    match config_home(xdg, home) {
+        Some(base) => base.join("theodolite").join("theodolite.toml"),
+        None => PathBuf::from(".config").join("theodolite").join("theodolite.toml"),
+    }
+}
+
+/// The default config location, read only when neither `--config`
+/// nor `THEODOLITE_CONFIG` names a file:
+/// `$XDG_CONFIG_HOME/theodolite/theodolite.toml` (env-first, with
+/// the `~/.config` fallback when XDG_CONFIG_HOME is unset).
+fn default_config_path() -> PathBuf {
+    let xdg = std::env::var("XDG_CONFIG_HOME").ok();
+    let home = std::env::var("HOME").ok();
+    xdg_config_path(xdg.as_deref(), home.as_deref())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn xdg_wins_over_home() {
+        assert_eq!(
+            xdg_config_path(Some("/xdg"), Some("/home/u")),
+            PathBuf::from("/xdg/theodolite/theodolite.toml")
+        );
+    }
+
+    #[test]
+    fn home_fallback_when_xdg_unset_or_empty() {
+        let want = PathBuf::from("/home/u/.config/theodolite/theodolite.toml");
+        assert_eq!(xdg_config_path(None, Some("/home/u")), want);
+        assert_eq!(xdg_config_path(Some(""), Some("/home/u")), want);
+    }
+
+    #[test]
+    fn relative_fallback_when_no_home() {
+        assert_eq!(
+            xdg_config_path(None, None),
+            PathBuf::from(".config/theodolite/theodolite.toml")
+        );
     }
 }
