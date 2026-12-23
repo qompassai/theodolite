@@ -124,7 +124,7 @@ env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 # wgslana_ls.lua diagnostics block.
 [[server]]
 id = "wgsl-analyzer"
-binary = "/usr/bin/wgsl-analyzer"
+binary = "/home/phaedrus/.cargo/bin/wgsl-analyzer"
 version_probe = ["--version"]
 expect_version = "wgsl-analyzer 0.0.0"
 languages = ["wgsl"]
@@ -159,7 +159,7 @@ env = { PATH = "/home/phaedrus/.cargo/bin:/usr/local/bin:/usr/bin:/bin" }
 # analogue of the workspace-load race.
 [[server]]
 id = "csharp-language-server"
-binary = "/usr/bin/csharp-language-server"
+binary = "/home/phaedrus/.local/share/theodolite/csharp-ls/csharp-language-server"
 version_probe = ["--version"]
 expect_version = "csharp-language-server 0.7.1"
 languages = ["csharp"]
@@ -169,11 +169,15 @@ readiness = "first-response"
 diagnostics_owner = true
 # The wrapper installs its inner Roslyn server via `dotnet restore`,
 # which needs an SDK, and the restored payload (5.4.0-2.26060.1)
-# targets Microsoft.NETCore.App 10.0.0; primo carries only the
-# runtime system-wide, so the stanza points at the user-level .NET
-# root installed 2026-11-09 (~/.local/share/dotnet-sdk,
-# dotnet-install.sh): SDK 8.0.427 + SDK/runtime 10.0.14 side by side.
-env = { PATH = "/home/phaedrus/.local/share/dotnet-sdk:/usr/local/bin:/usr/bin:/bin", DOTNET_ROOT = "/home/phaedrus/.local/share/dotnet-sdk" }
+# targets Microsoft.NETCore.App 10.0.0. 2026-12-22 restore: the
+# wrapper binary itself (SofusA csharp-language-server, release
+# 5.4.0-2.26060.1; --version prints "csharp-language-server 0.7.1")
+# was lost with the Dec 12-17 displacement, as was the user-level
+# .NET root (~/.local/share/dotnet-sdk); the binary now lives in
+# ~/.local/share/theodolite/csharp-ls/ and the stanza env points
+# at the system .NET root /usr/share/dotnet (SDKs 8.0.134 +
+# 11.0.101, runtimes 8/10/11 side by side).
+env = { PATH = "/usr/share/dotnet:/usr/local/bin:/usr/bin:/bin", DOTNET_ROOT = "/usr/share/dotnet" }
 
 # --- Kotlin: fwcd kotlin-language-server 1.3.13 (diver's catalogued
 # choice) via wrapper — the server crashes on any argv, so the
@@ -355,7 +359,13 @@ env = { PATH = "/home/phaedrus/.local/bin:/usr/local/bin:/usr/bin:/bin" }
 id = "gdscript"
 binary = "/home/phaedrus/.local/share/theodolite/bin/gdscript-lsp"
 version_probe = ["--version"]
-expect_version = "4.7.2.stable.arch_linux.ed1daf0bf"
+expect_version = "4.8.stable.arch_linux.6b1d9928d"
+# Re-pinned 2026-12-22 (restore lane): primo's godot is 4.8;
+# the wrapper probe prints the installed godot's version
+# verbatim, and the route was proven raw through the wrapper
+# (clean 0 / planted 3 located diagnostics via a headless
+# editor on 127.0.0.1:6005) before this re-pin; the bridge
+# gate was re-run green after it.
 languages = ["gdscript"]
 extensions = ["gd"]
 language_ids = { gd = "gdscript" }
@@ -511,7 +521,7 @@ env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 id = "vscode-css-language-server"
 binary = "/home/phaedrus/.local/share/theodolite/bin/css-lsp"
 version_probe = ["--version"]
-expect_version = "vscode-css-language-server 1.136.0"
+expect_version = "vscode-css-language-server 4.10.0" # Re-pinned 2026-12-22 (restore lane): the 1.136.0 pin named the VS Code release the servers were extracted from; the restored vscode-langservers-extracted 4.10.0 wrappers answer with the package version, measured verbatim. Control re-gated green after the re-pin.
 languages = ["css"]
 extensions = ["css", "scss", "less"]
 language_ids = { css = "css", scss = "scss", less = "less" }
@@ -565,7 +575,7 @@ env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 id = "vscode-json-language-server"
 binary = "/home/phaedrus/.local/share/theodolite/bin/json-lsp"
 version_probe = ["--version"]
-expect_version = "vscode-json-language-server 1.136.0"
+expect_version = "vscode-json-language-server 4.10.0" # Re-pinned 2026-12-22 (restore lane): the 1.136.0 pin named the VS Code release the servers were extracted from; the restored vscode-langservers-extracted 4.10.0 wrappers answer with the package version, measured verbatim. Control re-gated green after the re-pin.
 languages = ["json"]
 extensions = ["json", "jsonc"]
 language_ids = { json = "json", jsonc = "jsonc" }
@@ -935,7 +945,7 @@ env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 id = "vscode-html-language-server"
 binary = "/home/phaedrus/.local/share/theodolite/bin/html-lsp"
 version_probe = ["--version"]
-expect_version = "vscode-html-language-server 1.136.0"
+expect_version = "vscode-html-language-server 4.10.0" # Re-pinned 2026-12-22 (restore lane): the 1.136.0 pin named the VS Code release the servers were extracted from; the restored vscode-langservers-extracted 4.10.0 wrappers answer with the package version, measured verbatim. Control re-gated green after the re-pin.
 languages = ["html"]
 extensions = ["html"]
 language_ids = { html = "html" }
@@ -999,7 +1009,7 @@ env = { PATH = "/home/phaedrus/.local/bin:/usr/local/bin:/usr/bin:/bin" }
 # not a silent zero.
 [[server]]
 id = "protols"
-binary = "/usr/bin/protols"
+binary = "/home/phaedrus/.local/share/theodolite/protols/bin/protols"
 version_probe = ["--version"]
 expect_version = "protols 0.13.1\nfallback include path: not set"
 languages = ["proto"]
@@ -3330,6 +3340,17 @@ extensions = ["vue"]
 language_ids = { vue = "vue" }
 readiness = "immediate"
 diagnostics_owner = true
+# 2026-12-22 restore-lane note: the tsdk initialization
+# option below was added on the astro/mdx analogy and
+# MEASURED NOT TO CURE this server's bridge readiness
+# failure (still ServerNotReady: no diagnostics evidence
+# after sync, with or without it). It is kept because
+# Volar needs a tsdk in project workspaces; the control
+# stays BLOCKED on bridge evidence semantics for a bare
+# .vue file (see the restore record). Unblock: a gate
+# workspace carrying a real Vue project (node_modules/vue
+# + tsconfig), or bridge pull-diagnostics support.
+initialization_options = { typescript = { tsdk = "/usr/lib/node_modules/typescript/lib" } }
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 # --- Swift: sourcekit-lsp, Swift 6.4.3 (swiftlang,
 # Apache-2.0; upstream stable release 6.4.3, 2026-11-20;
@@ -4475,7 +4496,16 @@ expect_version = '''{
 languages = ["markdown", "latex"]
 extensions = ["md", "markdown", "tex"]
 language_ids = { md = "markdown", markdown = "markdown", tex = "latex" }
-readiness = "first-response"
+readiness = "immediate"
+# 2026-12-22 restore-lane cure: first-response is unsatisfiable
+# for this server (measured ServerNotReady: ltex advertises
+# neither documentSymbolProvider nor hoverProvider, so the
+# probe has no request to try; every diagnostics call burned
+# the full 300 s ready deadline). immediate + the silence
+# opt-in at its 120 s cap is the honest shape: ltex publishes
+# when LanguageTool finishes a check, and a publish inside the
+# window wins over the silence branch.
+no_publish_means_empty_ms = 120000
 diagnostics_owner = false
 settings = { ltex = { language = "en-US" } }
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }

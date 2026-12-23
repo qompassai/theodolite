@@ -1,0 +1,8 @@
+#!/bin/sh
+# Theodolite bridge wrapper for yaml-language-server 1.24.0
+# (npm yaml-language-server@1.24.0 into
+# ~/.local/share/theodolite/yaml-language-server, 2026-12-22 restore).
+# --version passes through (prints exactly "1.24.0"); real runs
+# need --stdio.
+if [ "$1" = "--version" ]; then exec /home/phaedrus/.local/share/theodolite/yaml-language-server/node_modules/.bin/yaml-language-server --version; fi
+exec /home/phaedrus/.local/share/theodolite/yaml-language-server/node_modules/.bin/yaml-language-server --stdio

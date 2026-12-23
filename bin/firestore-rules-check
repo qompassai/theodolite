@@ -1,0 +1,273 @@
+#!/usr/bin/env python3
+"""firestore-rules-check 1.0.0 -- theodolite checker wrapper
+(glslang profile).
+
+Compiles a Firestore security rules file (.rules) with the
+Firestore emulator's own rules compiler and translates the
+compiler's issues into the bridge's glslang info-log grammar.
+Commissioned under the Firebase tooling adoption set
+(DETERMINATION.md 2026-11-29, SS4 item 3): no Firestore rules
+language server exists anywhere, so rules correctness is a
+compiler gate, and this checker is that gate in the bridge.
+
+ROUTE, and why it is not the two routes the determination
+listed first (both probed on primo 2026-11-29 against
+firebase-tools 15.37.0 / cloud-firestore-emulator 1.22.0):
+
+1. `firebase deploy --only firestore:rules --dry-run` compiles
+   and validates, but requires an authenticated project:
+   probed unauthenticated it stops at "Error: Failed to
+   authenticate, have you run firebase login?" A headless
+   checker cannot hold an Owner login, so this route is out.
+2. Emulator load via `firebase emulators:exec` /
+   `emulators:start` does NOT gate in this version: a rules
+   file of plain garbage ("this is not rules at all {{{")
+   started cleanly, exit 0, no issue reported anywhere. The
+   CLI only surfaces rules issues on hot-reload change, never
+   as a startup verdict.
+3. The route that works is the emulator's own validation
+   endpoint -- the exact mechanism firebase-tools itself uses
+   for that hot reload (FirestoreEmulator.updateRules in
+   lib/emulator/firestoreEmulator.js PUTs the rules content
+   to /emulator/v1/projects/<project>:securityRules and reads
+   back structured issues). This wrapper starts the emulator
+   jar directly (the same jar the vendored CLI downloads to
+   ~/.cache/firebase/emulators/ and launches), PUTs the
+   checked file's content with ignore_errors=true, and maps
+   the returned issues to diagnostics. The jar is launched
+   directly, not through `firebase emulators:start`, because
+   the CLI's hub stack binds shared fixed ports (hub 4400,
+   logging 4500, firestore websocket 9150): a second
+   concurrent CLI instance was probed failing with "Error:
+   An unexpected error has occurred." The jar takes explicit
+   --port / --websocket_port / --webchannel_port, so the
+   wrapper binds three free loopback ports and concurrent
+   checks cannot collide.
+
+PROJECT CONTEXT CONTRACT: none. Rules files are
+self-contained (rules v2 has no imports), so the checked file
+compiles standalone; no firebase.json, .firebaserc, or
+project directory is read or required. root_markers in the
+stanza exist only to give the bridge a project root. If a
+future rules dialect gains cross-file structure, this
+contract is the thing to revisit -- not silently extend.
+
+ISSUES GRAMMAR (probed 2026-11-29, emulator 1.22.0): the
+endpoint answers HTTP 200 with {"issues": [...]} or {} when
+clean. Each issue carries severity ("ERROR" / "WARNING"),
+description, and sourcePosition with 1-based line and
+column. The emulator compiler's severity words are its own:
+parse-class failures (garbage input, unclosed brace, bad
+rules_version) come back ERROR; name-resolution failures
+(undefined variable, unknown function) come back WARNING --
+the local compiler is more lenient than the production
+deploy compiler there, and the wrapper takes the tool's own
+severity word rather than inventing a promotion (the gdlint
+precedent). Both classes are diagnostics; a WARNING-only file
+exits 0 (the yamllint warning-class precedent), any ERROR
+exits 2 with the profile's compilation-errors tail.
+
+Exit and failure discipline follow the bridge profile
+(checker_glslang.rs, design SS5.3): only exits 0, 2 and 3
+carry mappable diagnostics and exit 0 together with ERROR
+diagnostics is invalid output, so a findings run with any
+ERROR exits 2 and a clean or warnings-only run exits 0.
+Anything unexpected -- no emulator jar in the CLI cache, no
+java, emulator start failure, a non-200 or unparseable
+endpoint answer -- fails loud (exit 1 with the reason on
+stdout), never a silent zero.
+
+Pin: cloud-firestore-emulator 1.22.0, resolved as the
+highest-versioned jar in ~/.cache/firebase/emulators/
+(provenance: downloaded by the vendored firebase-tools
+15.37.0 in the triage-desk scaffold's tooling/). If the jar
+is absent the wrapper fails loud naming the cure
+(`firebase setup:emulators:firestore` once, via any estate
+firebase-tools install). A firebase-tools bump that changes
+the jar version is a re-probe and a re-gate of this checker,
+never a silent pin change; expect_version in the stanza
+pins what the gate probed.
+"""
+import glob
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+VERSION = "firestore-rules-check 1.0.0"
+EMULATOR_GLOB = os.path.expanduser(
+    "~/.cache/firebase/emulators/cloud-firestore-emulator-*.jar")
+PROJECT_ID = "demo-theodolite-rules"
+START_TIMEOUT_S = 60
+
+
+def fail_loud(detail):
+    sys.stdout.write("firestore-rules-check: %s\n" % detail)
+    return 1
+
+
+def find_jar():
+    jars = sorted(glob.glob(EMULATOR_GLOB))
+    return jars[-1] if jars else None
+
+
+def jar_version(jar):
+    proc = subprocess.run(["java", "-jar", jar, "--version"],
+                          capture_output=True, text=True)
+    for line in (proc.stdout or "").splitlines():
+        line = line.strip()
+        if line.startswith("cloud-firestore-emulator"):
+            return line
+    return None
+
+
+def free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def wait_ready(port, proc):
+    deadline = time.time() + START_TIMEOUT_S
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            return False
+        try:
+            with urllib.request.urlopen(
+                    "http://127.0.0.1:%d/" % port, timeout=2) as resp:
+                if resp.status == 200:
+                    return True
+        except Exception:
+            time.sleep(0.25)
+    return False
+
+
+def main(argv):
+    jar = find_jar()
+    if argv and argv[0] == "--version":
+        print(VERSION)
+        if jar is None:
+            print("cloud-firestore-emulator NOT FOUND in "
+                  "~/.cache/firebase/emulators/")
+            return 1
+        ver = jar_version(jar)
+        print(ver if ver else "cloud-firestore-emulator unknown")
+        return 0
+
+    args = argv[1:] if argv and argv[0] == "--" else argv
+    try:
+        out_idx = args.index("-o") if "-o" in args else args.index("--output")
+        output_path = args[out_idx + 1]
+        dep_idx = args.index("--depfile")
+        depfile_path = args[dep_idx + 1]
+        target = args[-2]
+    except (ValueError, IndexError):
+        return fail_loud("unparseable output: argv shape")
+
+    with open(depfile_path, "w", encoding="utf-8") as f:
+        f.write("%s: %s\n" % (output_path, target))
+    with open(output_path, "w", encoding="utf-8"):
+        pass
+
+    if jar is None:
+        return fail_loud(
+            "no emulator jar in ~/.cache/firebase/emulators/ -- run "
+            "`firebase setup:emulators:firestore` once with the "
+            "vendored firebase-tools to provision it")
+    java = shutil.which("java") or "/usr/bin/java"
+    if not os.path.exists(java):
+        return fail_loud("java not found (the Firestore emulator "
+                         "is a JVM jar)")
+
+    try:
+        with open(target, "r", encoding="utf-8") as f:
+            content = f.read()
+    except OSError as exc:
+        return fail_loud("cannot read target: %s" % exc)
+
+    port, ws_port, wc_port = free_port(), free_port(), free_port()
+    proc = subprocess.Popen(
+        [java, "-jar", jar,
+         "--host", "127.0.0.1",
+         "--port", str(port),
+         "--websocket_port", str(ws_port),
+         "--webchannel_port", str(wc_port),
+         "--project_id", PROJECT_ID],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        if not wait_ready(port, proc):
+            return fail_loud("emulator did not become ready on "
+                             "port %d within %ds" % (port, START_TIMEOUT_S))
+        body = json.dumps({
+            "ignore_errors": True,
+            "rules": {"files": [{"name": "security.rules",
+                                 "content": content}]},
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            "http://127.0.0.1:%d/emulator/v1/projects/%s:securityRules"
+            % (port, PROJECT_ID),
+            data=body, method="PUT",
+            headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            return fail_loud("validation endpoint HTTP %d: %s"
+                             % (exc.code, exc.read()[:200]))
+        except Exception as exc:
+            return fail_loud("validation endpoint failed: %s" % exc)
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=10)
+
+    issues = payload.get("issues")
+    if issues is None:
+        issues = []
+    if not isinstance(issues, list):
+        return fail_loud("unparseable output: issues is not a list")
+
+    diags = []
+    for issue in issues:
+        sev_word = str(issue.get("severity", "")).upper()
+        if sev_word not in ("ERROR", "WARNING"):
+            return fail_loud("unparseable output: unknown severity "
+                             "%r" % issue.get("severity"))
+        pos = issue.get("sourcePosition") or {}
+        line_no = int(pos.get("line") or 1)
+        col = int(pos.get("column") or 1)
+        msg = str(issue.get("description", "")).strip()
+        if not msg:
+            return fail_loud("unparseable output: issue without a "
+                             "description")
+        diags.append((line_no, col, sev_word, msg))
+    diags.sort(key=lambda d: (d[0], d[1]))
+
+    err = sys.stderr
+    err.write("stdin\n")
+    n_err = 0
+    for line_no, col, sev, msg in diags:
+        if sev == "ERROR":
+            n_err += 1
+        err.write("%s: stdin:%d:%d: %s\n" % (sev, line_no, col, msg))
+    if n_err:
+        err.write("ERROR: %d compilation errors. No code generated.\n"
+                  % n_err)
+        sys.stdout.write("SPIR-V is not generated for failed compile "
+                         "or link\n")
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

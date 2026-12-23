@@ -1,0 +1,12 @@
+#!/bin/sh
+# Theodolite bridge wrapper for mdx-language-server 0.6.4
+# (npm @mdx-js/language-server@0.6.4 -- the unscoped package name
+# "mdx-language-server" is NOT published on npm (404, verified
+# 2026-12-22); the scoped package's bin is mdx-language-server --
+# into ~/.local/share/theodolite/mdx-language-server, 2026-12-22
+# restore). The bin has no --version exit path (dies in
+# createConnection), so the probe is answered here from the pinned
+# package version and the server is exec'd with --stdio. The
+# stanza's initialization_options pin typescript.tsdk.
+if [ "$1" = "--version" ]; then echo "mdx-language-server 0.6.4"; exit 0; fi
+exec /home/phaedrus/.local/share/theodolite/mdx-language-server/node_modules/.bin/mdx-language-server --stdio

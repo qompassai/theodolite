@@ -1,0 +1,5 @@
+#!/bin/sh
+# mojo-lsp-server (pixi global env ~/.pixi/envs/mojo). Its --version
+# prints the LLVM banner (possibly on stderr); merge streams.
+if [ "$1" = "--version" ]; then exec /home/phaedrus/.pixi/envs/mojo/bin/mojo-lsp-server --version 2>&1; fi
+exec /home/phaedrus/.pixi/envs/mojo/bin/mojo-lsp-server

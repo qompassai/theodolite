@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""awk-lsp -- theodolite wrapper for awk-language-server 0.10.6.
+
+Route 2026-12-22 restore: npm awk-language-server@0.10.6 installed
+into ~/.local/share/theodolite/awk-language-server (bin
+node_modules/.bin/awk-language-server, out/cli.js).
+
+Why a proxy (stanza note of record, 2026-11-27): the stock bin DIES
+under the bridge -- its onInitialized handler unconditionally awaits
+workspace/workspaceFolders (the bundled vscode-languageserver sends
+it with no capability gate) and the bridge's designed -32601 answer
+to undeclared methods is an unhandled rejection that exits the
+process. This proxy intercepts only that one server->client request
+and answers it with the workspaceFolders from the bridge's own
+initialize params (falling back to rootUri / rootPath); everything
+else passes through untouched. Any argv (the bridge's --version
+probe) execs the real bin untouched -- it prints exactly "0.10.6".
+Serving is the no-argv path (the server serves stdio bare).
+"""
+import json
+import os
+import subprocess
+import sys
+import threading
+
+REAL = "/home/phaedrus/.local/share/theodolite/awk-language-server/node_modules/.bin/awk-language-server"
+
+
+def read_frame(stream):
+    headers = {}
+    while True:
+        line = stream.readline()
+        if not line:
+            return None
+        line = line.strip()
+        if not line:
+            break
+        if b":" in line:
+            key, value = line.split(b":", 1)
+            headers[key.strip().lower()] = value.strip()
+    length = int(headers.get(b"content-length", "0"))
+    if length <= 0:
+        return None
+    body = b""
+    while len(body) < length:
+        chunk = stream.read(length - len(body))
+        if not chunk:
+            return None
+        body += chunk
+    return body
+
+
+def write_frame(stream, body):
+    stream.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+    stream.flush()
+
+
+def main():
+    if len(sys.argv) > 1:
+        os.execv(REAL, [REAL] + sys.argv[1:])
+    proc = subprocess.Popen([REAL], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    state = {"folders": None}
+    out_lock = threading.Lock()
+
+    def to_server():
+        while True:
+            body = read_frame(sys.stdin.buffer)
+            if body is None:
+                break
+            try:
+                msg = json.loads(body)
+            except Exception:
+                msg = None
+            if isinstance(msg, dict) and msg.get("method") == "initialize":
+                params = msg.get("params", {})
+                folders = params.get("workspaceFolders")
+                if not folders:
+                    uri = params.get("rootUri")
+                    if uri:
+                        folders = [{"uri": uri, "name": "root"}]
+                    elif params.get("rootPath"):
+                        folders = [{"uri": "file://" + params["rootPath"], "name": "root"}]
+                state["folders"] = folders
+            try:
+                proc.stdin.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+                proc.stdin.flush()
+            except BrokenPipeError:
+                break
+        try:
+            proc.stdin.close()
+        except Exception:
+            pass
+
+    def to_client():
+        while True:
+            body = read_frame(proc.stdout)
+            if body is None:
+                break
+            try:
+                msg = json.loads(body)
+            except Exception:
+                msg = None
+            if (isinstance(msg, dict) and msg.get("method") == "workspace/workspaceFolders"
+                    and "id" in msg):
+                resp = {"jsonrpc": "2.0", "id": msg["id"],
+                        "result": state["folders"]}
+                try:
+                    proc.stdin.write(b"Content-Length: %d\r\n\r\n" % len(json.dumps(resp).encode()) + json.dumps(resp).encode())
+                    proc.stdin.flush()
+                except BrokenPipeError:
+                    break
+                continue
+            with out_lock:
+                try:
+                    write_frame(sys.stdout.buffer, body)
+                except BrokenPipeError:
+                    break
+        try:
+            sys.stdout.buffer.close()
+        except Exception:
+            pass
+
+    t_server = threading.Thread(target=to_server, daemon=True)
+    t_client = threading.Thread(target=to_client, daemon=True)
+    t_server.start()
+    t_client.start()
+    rc = proc.wait()
+    t_client.join(timeout=5)
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

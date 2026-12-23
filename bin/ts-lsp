@@ -1,0 +1,8 @@
+#!/bin/sh
+# Theodolite bridge wrapper for typescript-language-server 6.0.0
+# (npm typescript-language-server@6.0.0 + typescript peer, installed
+# into ~/.local/share/theodolite/ts-lsp-pkg, 2026-12-22 restore).
+# --version passes through bare (prints exactly "6.0.0"); real runs
+# need --stdio appended (bridge spawns the wrapper bare).
+if [ "$1" = "--version" ]; then exec /home/phaedrus/.local/share/theodolite/ts-lsp-pkg/node_modules/.bin/typescript-language-server --version; fi
+exec /home/phaedrus/.local/share/theodolite/ts-lsp-pkg/node_modules/.bin/typescript-language-server --stdio

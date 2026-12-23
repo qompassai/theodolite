@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+# sf-code-analyzer-check -- theodolite checker (glslang profile)
+# wrapping Salesforce Code Analyzer v5 (`sf code-analyzer run`)
+# for Apex-general coverage. Added by Owner ruling 2026-11-29
+# (theodolite improvement walk W-2, option (b)): this set follows
+# the sf-code-analyzer SKILL's CLI precedent, NOT Diver's editor
+# interplay -- Diver wires Code Analyzer flow-only and
+# manual-only (code_analyzer_run is never auto-run there); the
+# ruling adopts the skill's Apex-general posture anyway and
+# overrules the walk's (a) recommendation (align to Diver).
+# Engines and selectors wired (one invocation, repeated -r):
+#   pmd:Recommended        -- PMD static rules for Apex/Visualforce
+#   sfge                   -- the DFA graph engine. In plugin
+#                             5.16.0 the data-flow rules are a
+#                             SEPARATE engine from pmd; all seven
+#                             sfge rules are DevPreview-tagged, so
+#                             no :Recommended set exists and the
+#                             bare engine name is the selector.
+#   eslint:Recommended     -- ESLint for LWC / JavaScript
+#   retire-js:Recommended  -- RetireJS known-vulnerability scan
+#   flow:Recommended       -- lightning-flow-scanner rules
+# The plugin's cpd / regex / uibundle / apexguru engines are NOT
+# wired: the ruling names the five above. Severity: the skill /
+# Diver-factory 1-5 map (<=2 ERROR, 3 WARN, 4 INFO, 5 HINT) folded
+# onto this profile's two severities -- analyzer 1-2 print as
+# ERROR, 3-5 as WARNING, and the analyzer severity is recorded in
+# every message next to its engine-qualified code
+# [<engine>:<rule>], so the fold loses nothing a reader needs.
+# Exit codes 0/2 are both success (the factory contract); the
+# wrapper derives its own exit from the mapped severities.
+#
+# DFA latency, handled honestly: `sfge` builds a workspace call
+# graph on every invocation (no daemon exists in the bridge's
+# one-shot shape). Warm targeted runs on the gate fixture
+# measured 4-10 s per file with all five engines; the stanza's
+# timeout_ms is 120000 -- the bridge config cap and the Diver
+# factory's own timeout -- and the claim is: every wired engine,
+# every claimed filetype, on-sync, inside that bound. A workspace
+# whose graph build exceeds it surfaces as a bridge timeout
+# error, never a silent zero; the bridge's content-addressed
+# cache keeps unchanged files from re-running. The wrapper also
+# allows sf an internal 115 s before failing loud itself.
+#
+# Schema pin: the wrapper parses ONLY the `-f <file>.json` output
+# of plugin code-analyzer 5.16.0 (verified on primo 2026-11-29);
+# the stanza's version probe prints that plugin version next to
+# the wrapper's own, so a plugin bump fails the probe loud
+# instead of misparsing. (`--json` does not exist on
+# `sf code-analyzer run` in 5.16.0 -- "Nonexistent flag" -- so
+# the file route is the machine-readable one.) The parse is
+# strict: a missing/unparseable results file, a violation
+# missing engine/rule/severity, a location-less violation, or an
+# engine-failure violation (rules ending in EngineError --
+# UnexpectedEngineError / UninstantiableEngineError are how sf
+# reports an engine that failed to run) all fail loud (exit 3).
+# sf's own exit code is NOT trusted beyond sanity: with `-s 5`
+# it exits 0 (no findings), 2 (findings), or 1 (findings, when
+# the oclif ThresholdExceeded error surfaces through the flow
+# engine's path -- observed 2026-11-29); all three are accepted
+# iff the results file parses clean, anything else fails loud.
+#
+# Estate environment adaptation: primo's /tmp is a small tmpfs
+# that fills; sf's engines write temp state under TMPDIR and the
+# JVM engines (pmd, sfge, cpd) fail to instantiate on ENOSPC --
+# as sev-1 engine-error violations, or as a silent exit 1 with
+# no output at all when the results file itself lands on the
+# full tmpfs (both observed 2026-11-29). The wrapper therefore
+# runs sf with TMPDIR pointed at a per-run scratch directory on
+# disk-backed storage under ~/.cache/theodolite/ and writes the
+# results file there too.
+#
+# Root law: the scan root is the nearest ancestor of the file's
+# directory carrying code-analyzer.yml, code-analyzer.yaml, or
+# sfdx-project.json (the skill runs from the SFDX project root;
+# .git alone does NOT make a root -- a bare repo root would
+# hand sfge a workspace far larger than the project). No such
+# ancestor = documented no-op (framing line only), the same
+# contract as buf-check's no-buf.yaml case. The wrapper narrows
+# the stanza's xml claim to *.flow-meta.xml; any other XML is a
+# no-op. Static-resource bodies in .resource files are not
+# routed by the bridge and are outside this checker's claim
+# (the same library as a .js file is scanned). Like every
+# checker here, the tool reads the ON-DISK file: the bridge's
+# buffer bytes arrive on stdin and are drained, but unsaved
+# buffer content is not what gets scanned. A project-level
+# code-analyzer.yml at the root is honoured by sf itself, as
+# are the tool's own in-code suppressions.
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+SF = "/home/phaedrus/.local/share/theodolite/sf-cli/bin/sf"
+WRAPPER_VERSION = "1.0.0"
+SELECTORS = [
+    "pmd:Recommended",
+    "sfge",
+    "eslint:Recommended",
+    "retire-js:Recommended",
+    "flow:Recommended",
+]
+WIRED_ENGINES = {"pmd", "sfge", "eslint", "retire-js", "flow"}
+ROOT_MARKERS = ("code-analyzer.yml", "code-analyzer.yaml", "sfdx-project.json")
+SCAN_EXTENSIONS = {".cls", ".trigger", ".js"}
+SCRATCH_BASE = os.path.expanduser("~/.cache/theodolite/sf-code-analyzer-check")
+SF_TIMEOUT_S = 115
+
+
+def fail_loud(reason):
+    # Framing line, then a line no grammar class admits: the
+    # bridge raises CheckerOutputInvalid with the line excerpted,
+    # and exit 3 independently fails the run. Never a silent zero.
+    # (The info log is stderr, as in every wrapper of this
+    # profile; stdout carries only the --version probe answer.)
+    print("stdin", file=sys.stderr)
+    print("sf-code-analyzer-check: " + reason, file=sys.stderr)
+    sys.stderr.flush()
+    sys.exit(3)
+
+
+def plugin_version():
+    try:
+        out = subprocess.run(
+            [SF, "plugins"], capture_output=True, text=True, timeout=30
+        ).stdout
+    except Exception:
+        return None
+    m = re.search(r"(?m)^code-analyzer (\d+\.\d+\.\d+)", out)
+    return m.group(1) if m else None
+
+
+def find_root(start):
+    current = os.path.realpath(start)
+    while True:
+        for marker in ROOT_MARKERS:
+            if os.path.isfile(os.path.join(current, marker)):
+                return current
+        parent = os.path.dirname(current)
+        if parent == current:
+            return None
+        current = parent
+
+
+def main():
+    argv = sys.argv[1:]
+    if argv[:1] == ["--version"]:
+        version = plugin_version()
+        if version is None:
+            sys.exit(3)
+        print("sf-code-analyzer-check " + WRAPPER_VERSION)
+        print(version)
+        return
+
+    target = os.path.abspath(argv[-2])
+    file_dir = os.path.abspath(argv[-1])
+    depfile = argv[argv.index("--depfile") + 1]
+    output = argv[argv.index("-o") + 1]
+    sys.stdin.buffer.read()  # the tool reads the on-disk file
+
+    name = os.path.basename(target)
+    ext = os.path.splitext(target)[1]
+    in_scope = ext in SCAN_EXTENSIONS or name.endswith(".flow-meta.xml")
+
+    diagnostics = []  # (bridge severity word, line, col, message)
+    if in_scope:
+        root = find_root(file_dir)
+        if root is not None:
+            diagnostics = scan(root, target)
+
+    with open(depfile, "w", encoding="utf-8") as f:
+        f.write(target + "\n")
+    with open(output, "wb") as f:
+        f.write(b"")
+
+    lines = ["stdin"]
+    errors = 0
+    for word, line, col, message in diagnostics:
+        if word == "ERROR":
+            errors += 1
+        lines.append("%s: %s:%d:%d: %s" % (word, target, line, col, message))
+    if errors:
+        lines.append(
+            "ERROR: %d compilation error%s.  No code generated."
+            % (errors, "" if errors == 1 else "s")
+        )
+    sys.stderr.write("\n".join(lines) + "\n")
+    sys.exit(2 if errors else 0)
+
+
+def scan(root, target):
+    rel_target = os.path.relpath(target, root)
+    os.makedirs(SCRATCH_BASE, exist_ok=True)
+    scratch = tempfile.mkdtemp(prefix="run-", dir=SCRATCH_BASE)
+    try:
+        results_path = os.path.join(scratch, "results.json")
+        cmd = [SF, "code-analyzer", "run", "-w", root, "-t", rel_target]
+        for selector in SELECTORS:
+            cmd += ["-r", selector]
+        cmd += ["-s", "5", "-f", results_path]
+        env = dict(os.environ)
+        env["TMPDIR"] = scratch
+        try:
+            proc = subprocess.run(
+                cmd,
+                cwd=root,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=SF_TIMEOUT_S,
+            )
+        except subprocess.TimeoutExpired:
+            fail_loud("sf exceeded the wrapper's %ds internal bound" % SF_TIMEOUT_S)
+        if proc.returncode not in (0, 1, 2):
+            fail_loud("sf exited %d with no accepted meaning" % proc.returncode)
+        if not os.path.isfile(results_path):
+            fail_loud("sf exited %d but wrote no results file" % proc.returncode)
+        try:
+            with open(results_path, encoding="utf-8") as f:
+                data = json.load(f)
+            violations = data["violations"]
+        except Exception:
+            fail_loud("results file is not the pinned 5.16.0 JSON shape")
+
+        diagnostics = []
+        for v in violations:
+            engine = v.get("engine")
+            rule = v.get("rule")
+            sev = v.get("severity")
+            if engine is None or rule is None or not isinstance(sev, int):
+                fail_loud("a violation is missing engine/rule/severity (schema drift)")
+            if rule.endswith("EngineError") or engine not in WIRED_ENGINES:
+                fail_loud("engine failure reported as %s:%s" % (engine, rule))
+            if sev < 1 or sev > 5:
+                fail_loud("analyzer severity %r outside the 1-5 map" % (sev,))
+            locations = v.get("locations") or []
+            if not locations:
+                fail_loud("location-less violation %s:%s (schema drift)" % (engine, rule))
+            idx = v.get("primaryLocationIndex") or 0
+            if idx >= len(locations):
+                idx = 0
+            loc = locations[idx]
+            loc_file = loc.get("file")
+            if not loc_file:
+                fail_loud("violation %s:%s has a location with no file" % (engine, rule))
+            if os.path.isabs(loc_file):
+                loc_file = os.path.relpath(loc_file, root)
+            if os.path.normpath(loc_file) != os.path.normpath(rel_target):
+                continue  # belongs to another buffer, not this one
+            line = loc.get("startLine")
+            if not isinstance(line, int) or line < 1:
+                fail_loud("violation %s:%s has no usable startLine" % (engine, rule))
+            col = loc.get("startColumn")
+            if not isinstance(col, int) or col < 1:
+                col = 1
+            message = " ".join(str(v.get("message", "")).split())
+            word = "ERROR" if sev <= 2 else "WARNING"
+            diagnostics.append(
+                (word, line, col, "[%s:%s] (analyzer sev %d) %s" % (engine, rule, sev, message))
+            )
+        return diagnostics
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()
