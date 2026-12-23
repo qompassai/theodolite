@@ -1,0 +1,346 @@
+#!/usr/bin/env python3
+"""godot-resource-check 1.0.0 -- theodolite checker wrapper (glslang profile).
+
+Bounded structural checker for Godot 4 text resources (.tscn scenes
+and .tres resources). It is NOT a Godot loader and does not evaluate
+expressions; it checks exactly the structure an agent can break by
+hand-editing these files:
+
+  * the first section is [gd_scene] (.tscn) or [gd_resource] (.tres);
+  * every section header is well-formed ([kind key=value ...] with
+    quoted-string / number / bare values) and of a known kind
+    (gd_scene, gd_resource, ext_resource, sub_resource, node,
+    resource, connection, editable);
+  * ext_resource carries type+path+id, sub_resource type+id, node a
+    name plus a type or an instance;
+  * resource ids are unique;
+  * every ExtResource("id") / SubResource("id") reference resolves
+    to a declared id -- a dangling reference is reported BY ID;
+  * every ext_resource res:// path resolves to a real file under
+    the project root (the first ancestor holding project.godot);
+  * node parent paths resolve to an earlier node's full path;
+  * load_steps, when present, equals ext+sub resources + 1;
+  * property lines outside a section, and property lines that are
+    neither `key = value` nor a bracket-balanced continuation of a
+    multi-line value, are malformed.
+
+Direct mode (gate / CLI use):
+    godot-resource-check FILE [FILE ...]
+prints `path:line:col: ERROR code message` per finding, exits 1
+when any file has findings, 0 when all are clean, 2 on usage/IO
+errors (fail loud, never a silent zero).
+
+Bridge mode is the house checker argv shape (the gdlint-check
+precedent): the bridge appends the glslang-profile argv, this
+wrapper takes the target from the last-but-one element and the
+file directory from the last, writes the depfile and the (empty)
+output file the profile requires, and translates findings into
+the glslang info-log grammar on stderr (`stdin` framing line,
+then `ERROR: stdin:line:col: message`). Exit follows profile
+SS5.3: 0 clean, 2 with ERROR diagnostics; an internal failure
+prints an unparseable line to stdout and exits 1 so the bridge
+reads CheckerOutputInvalid / CheckerFailed, never a clean zero.
+
+Pin: none -- stdlib only, Python 3. The grammar covered is the
+Godot 4.x text-resource grammar as shipped by Desperado
+(project.godot config/features "4.7"); a Godot format bump is a
+re-probe and a re-gate of this checker.
+"""
+import os
+import re
+import sys
+
+VERSION = "godot-resource-check 1.0.0"
+
+HEADER_RE = re.compile(r"^\[([A-Za-z_][A-Za-z0-9_]*)\s*(.*?)\]\s*$")
+ATTR_RE = re.compile(
+    r'([A-Za-z_][A-Za-z0-9_]*)\s*=\s*("[^"]*"|-?\d+(?:\.\d+)?|[A-Za-z0-9_./:+-]+)')
+REF_RE = re.compile(r'\b(ExtResource|SubResource)\(\s*"([^"]+)"\s*\)')
+PROP_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_/\.\-]*\s*=")
+KNOWN_SECTIONS = {
+    "gd_scene", "gd_resource", "ext_resource", "sub_resource",
+    "node", "resource", "connection", "editable",
+}
+
+
+def strip_strings(line):
+    return re.sub(r'"[^"]*"', '""', line)
+
+
+def parse_attrs(text):
+    """Parse a header attribute tail; return dict or None if malformed."""
+    attrs = {}
+    rest = text.strip()
+    while rest:
+        m = ATTR_RE.match(rest)
+        if not m:
+            return None
+        value = m.group(2)
+        if value.startswith('"'):
+            value = value[1:-1]
+        attrs[m.group(1)] = value
+        rest = rest[m.end():].strip()
+    return attrs
+
+
+def find_project_root(file_dir):
+    cur = os.path.abspath(file_dir)
+    while True:
+        if os.path.exists(os.path.join(cur, "project.godot")):
+            return cur
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            return None
+        cur = parent
+
+
+def check_file(path):
+    """Return a list of (line, col, code, message) findings."""
+    findings = []
+
+    def add(line, col, code, msg):
+        findings.append((line, col, code, msg))
+
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError as e:
+        return [(1, 1, "io-error", "cannot read file: %s" % e)]
+
+    ext = os.path.splitext(path)[1].lower()
+    file_dir = os.path.dirname(os.path.abspath(path))
+    project_root = find_project_root(file_dir)
+
+    if not lines or not any(l.strip() for l in lines):
+        add(1, 1, "empty-file", "file is empty; no gd_scene/gd_resource header")
+        return findings
+
+    ext_ids = {}
+    sub_ids = {}
+    node_paths = set()
+    root_full = None
+    section = None
+    section_line = 0
+    balance = 0
+    n_ext = 0
+    n_sub = 0
+    load_steps = None
+    load_steps_line = 0
+    seen_first = False
+
+    for idx, raw in enumerate(lines, start=1):
+        line = raw.strip()
+        if balance > 0:
+            for rm in REF_RE.finditer(raw):
+                kind_ref, rid = rm.group(1), rm.group(2)
+                defined = ext_ids if kind_ref == "ExtResource" else sub_ids
+                if rid not in defined:
+                    add(idx, rm.start() + 1,
+                        "dangling-%s" % kind_ref.lower(),
+                        "dangling %s reference %r: no %s with id %r is "
+                        "declared in this file"
+                        % (kind_ref, rid,
+                           "ext_resource" if kind_ref == "ExtResource"
+                           else "sub_resource", rid))
+            balance += strip_strings(raw).count("[") + strip_strings(raw).count("{") \
+                - strip_strings(raw).count("]") - strip_strings(raw).count("}")
+            if balance < 0:
+                balance = 0
+            continue
+        if not line:
+            continue
+        if line.startswith("["):
+            m = HEADER_RE.match(line)
+            if not m:
+                add(idx, 1, "malformed-header",
+                    "malformed section header: %s" % line[:80])
+                section = None
+                continue
+            kind, tail = m.group(1), m.group(2)
+            attrs = parse_attrs(tail)
+            if attrs is None:
+                add(idx, 1, "malformed-header",
+                    "malformed attributes in [%s] header: %s" % (kind, tail[:80]))
+                section = None
+                continue
+            if kind not in KNOWN_SECTIONS:
+                add(idx, 1, "unknown-section", "unknown section kind [%s]" % kind)
+            if not seen_first:
+                seen_first = True
+                want = {".tscn": "gd_scene", ".tres": "gd_resource"}.get(ext)
+                if want and kind != want:
+                    add(idx, 1, "wrong-root-section",
+                        "first section is [%s], expected [%s] for %s"
+                        % (kind, want, ext))
+                if kind in ("gd_scene", "gd_resource") \
+                        and attrs.get("format") not in (None, "3"):
+                    add(idx, 1, "unsupported-format",
+                        "%s format=%s, this checker covers format=3"
+                        % (kind, attrs.get("format")))
+                if "load_steps" in attrs:
+                    try:
+                        load_steps = int(attrs["load_steps"])
+                        load_steps_line = idx
+                    except ValueError:
+                        add(idx, 1, "malformed-header",
+                            "load_steps is not an integer: %s"
+                            % attrs["load_steps"])
+            section = kind
+            section_line = idx
+            if kind == "ext_resource":
+                n_ext += 1
+                for req in ("type", "path", "id"):
+                    if req not in attrs:
+                        add(idx, 1, "malformed-header",
+                            "ext_resource missing required attribute %r" % req)
+                rid = attrs.get("id")
+                if rid:
+                    if rid in ext_ids or rid in sub_ids:
+                        add(idx, 1, "duplicate-resource-id",
+                            "duplicate resource id %r (first at line %d)"
+                            % (rid, ext_ids.get(rid, sub_ids.get(rid, 0))))
+                    ext_ids[rid] = idx
+                rpath = attrs.get("path", "")
+                if rpath.startswith("res://"):
+                    if project_root is None:
+                        add(idx, 1, "project-root-not-found",
+                            "no project.godot ancestor for %s; cannot "
+                            "resolve res:// path of ext_resource %r"
+                            % (path, rid))
+                    else:
+                        target = os.path.join(project_root, rpath[6:])
+                        if not os.path.exists(target):
+                            add(idx, 1, "missing-ext-file",
+                                "ext_resource %r path %s does not exist "
+                                "under project root %s"
+                                % (rid, rpath, project_root))
+            elif kind == "sub_resource":
+                n_sub += 1
+                for req in ("type", "id"):
+                    if req not in attrs:
+                        add(idx, 1, "malformed-header",
+                            "sub_resource missing required attribute %r" % req)
+                rid = attrs.get("id")
+                if rid:
+                    if rid in ext_ids or rid in sub_ids:
+                        add(idx, 1, "duplicate-resource-id",
+                            "duplicate resource id %r (first at line %d)"
+                            % (rid, ext_ids.get(rid, sub_ids.get(rid, 0))))
+                    sub_ids[rid] = idx
+            elif kind == "node":
+                name = attrs.get("name")
+                if not name:
+                    add(idx, 1, "malformed-header",
+                        "node header missing required attribute 'name'")
+                if "type" not in attrs and "instance" not in attrs:
+                    add(idx, 1, "malformed-header",
+                        "node %r has neither 'type' nor 'instance'" % name)
+                if name:
+                    parent = attrs.get("parent")
+                    if parent is None:
+                        full = name
+                        root_full = name
+                    elif parent == "." and root_full is None:
+                        full = name
+                        root_full = name
+                    elif parent == ".":
+                        full = root_full + "/" + name
+                    else:
+                        if parent not in node_paths:
+                            add(idx, 1, "dangling-node-parent",
+                                "node %r parent path %r is not an earlier "
+                                "node" % (name, parent))
+                        full = parent + "/" + name
+                    node_paths.add(full)
+            continue
+        # Property / body line.
+        if section is None:
+            add(idx, 1, "property-outside-section",
+                "property line before any section header: %s" % line[:80])
+            continue
+        if not PROP_RE.match(line) and section in (
+                "gd_scene", "gd_resource", "ext_resource",
+                "sub_resource", "node"):
+            add(idx, 1, "malformed-property",
+                "line in [%s] is not a `key = value` property: %s"
+                % (section, line[:80]))
+        stripped = strip_strings(raw)
+        balance = max(0, stripped.count("[") + stripped.count("{")
+                      - stripped.count("]") - stripped.count("}"))
+        for rm in REF_RE.finditer(raw):
+            kind_ref, rid = rm.group(1), rm.group(2)
+            defined = ext_ids if kind_ref == "ExtResource" else sub_ids
+            if rid not in defined:
+                add(idx, rm.start() + 1, "dangling-%s" % kind_ref.lower(),
+                    "dangling %s reference %r: no %s with id %r is "
+                    "declared in this file"
+                    % (kind_ref, rid,
+                       "ext_resource" if kind_ref == "ExtResource"
+                       else "sub_resource", rid))
+
+    if balance != 0:
+        add(len(lines), 1, "unbalanced-value",
+            "multi-line value still open at end of file (balance %d)" % balance)
+    if load_steps is not None and load_steps != n_ext + n_sub + 1:
+        add(load_steps_line, 1, "load-steps-mismatch",
+            "load_steps=%d but file declares %d ext_resource + %d "
+            "sub_resource (expected %d)"
+            % (load_steps, n_ext, n_sub, n_ext + n_sub + 1))
+    findings.sort(key=lambda d: (d[0], d[1], d[2]))
+    return findings
+
+
+def fail_loud(detail):
+    sys.stdout.write("godot-resource-check: unparseable: %s\n" % detail)
+    return 1
+
+
+def bridge_main(argv):
+    args = argv
+    try:
+        out_idx = args.index("-o")
+        output_path = args[out_idx + 1]
+        dep_idx = args.index("--depfile")
+        depfile_path = args[dep_idx + 1]
+        target = args[-2]
+        file_dir = args[-1]
+    except (ValueError, IndexError):
+        return fail_loud("argv shape")
+    with open(depfile_path, "w", encoding="utf-8") as f:
+        f.write("%s: %s\n" % (output_path, target))
+    with open(output_path, "w", encoding="utf-8"):
+        pass
+    if not os.path.isfile(target):
+        return fail_loud("target not a file: %s" % target)
+    diags = check_file(target)
+    err = sys.stderr
+    err.write("stdin\n")
+    for line_no, col, code, msg in diags:
+        err.write("ERROR: stdin:%d:%d: %s %s\n" % (line_no, col, code, msg))
+    return 2 if diags else 0
+
+
+def main(argv):
+    if argv and argv[0] == "--version":
+        print(VERSION)
+        return 0
+    if "-o" in argv or "--depfile" in argv:
+        return bridge_main(argv)
+    if not argv:
+        sys.stderr.write("usage: godot-resource-check FILE [FILE ...]\n")
+        return 2
+    rc = 0
+    for path in argv:
+        if not os.path.isfile(path):
+            sys.stderr.write("%s: no such file\n" % path)
+            rc = 2
+            continue
+        for line_no, col, code, msg in check_file(path):
+            print("%s:%d:%d: ERROR %s %s" % (path, line_no, col, code, msg))
+            if rc == 0:
+                rc = 1
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

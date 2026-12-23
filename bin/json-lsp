@@ -1,0 +1,12 @@
+#!/bin/sh
+# Theodolite bridge wrapper for vscode-json-language-server.
+# Route 2026-12-22 restore: npm vscode-langservers-extracted@4.10.0
+# into ~/.local/share/theodolite/vscode-ls. The extracted bin has NO
+# --version exit path (any argv dies in vscode-languageserver with
+# "Connection input stream is not set"), so the probe is answered
+# here from the installed extracted package version (4.10.0). NOTE:
+# the stanza pin "1.136.0" was the old Arch package's VS Code
+# version; no vscode-langservers-extracted release prints it --
+# pin mismatch reported to the parent for re-pinning.
+if [ "$1" = "--version" ]; then echo "vscode-json-language-server 4.10.0"; exit 0; fi
+exec /home/phaedrus/.local/share/theodolite/vscode-ls/node_modules/.bin/vscode-json-language-server --stdio

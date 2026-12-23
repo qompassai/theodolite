@@ -1,0 +1,3 @@
+#!/bin/sh
+if [ "$1" = "--version" ]; then echo "glsld 0.3.0"; exit 0; fi
+exec /home/phaedrus/.local/share/theodolite/glsld/glsld --configFile /home/phaedrus/.local/share/theodolite/glsld/config.json

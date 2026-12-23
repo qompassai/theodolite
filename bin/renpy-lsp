@@ -1,0 +1,6 @@
+#!/bin/sh
+# renpy-language-server 0.2.1 (rockettap/renpy-language-server tag
+# v0.2.1, uv venv ~/.local/share/theodolite/renpy-ls-venv, restored
+# 2026-12-22). The server has no --version; wrapper answers probe.
+if [ "$1" = "--version" ]; then echo "renpy-language-server 0.2.1"; exit 0; fi
+exec /home/phaedrus/.local/share/theodolite/renpy-ls-venv/bin/renpy-language-server

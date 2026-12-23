@@ -1,0 +1,9 @@
+#!/bin/sh
+# Theodolite bridge wrapper for prisma-language-server 31.13.0
+# (npm @prisma/language-server@31.13.0 into
+# ~/.local/share/theodolite/prisma-language-server, 2026-12-22
+# restore). The bin serves only with --stdio and has NO --version
+# exit path, so the probe is answered here from the installed
+# package version (svelte-lsp precedent).
+if [ "$1" = "--version" ]; then echo "prisma-language-server 31.13.0"; exit 0; fi
+exec /home/phaedrus/.local/share/theodolite/prisma-language-server/node_modules/.bin/prisma-language-server --stdio

@@ -1,0 +1,10 @@
+#!/bin/sh
+# shader-ls 0.1.3 (NuGet dotnet tool shader-ls; dotnet tool install
+# shader-ls --tool-path ~/.local/share/dotnet-tools, restored
+# 2026-12-22). The tool targets net7.0 and needs AspNetCore; the user
+# dotnet root ~/.local/share/dotnet-sdk (SDK 8.0, restored 2026-12-22)
+# carries AspNetCore/NETCore 8, so roll-forward is set here.
+if [ "$1" = "--version" ]; then echo "shader-ls 0.1.3"; exit 0; fi
+export DOTNET_ROOT=/home/phaedrus/.local/share/dotnet-sdk
+export DOTNET_ROLL_FORWARD=LatestMajor
+exec /home/phaedrus/.local/share/dotnet-sdk/dotnet /home/phaedrus/.local/share/dotnet-tools/.store/shader-ls/0.1.3/shader-ls/0.1.3/tools/net7.0/any/shader-ls.dll --stdio

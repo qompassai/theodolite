@@ -1,0 +1,8 @@
+#!/bin/sh
+# Theodolite bridge wrapper for @vue/language-server 3.3.14
+# (npm @vue/language-server@3.3.14 into
+# ~/.local/share/theodolite/vue-language-server, 2026-12-22 restore).
+# --version passes through (prints exactly "3.3.14"); real runs
+# need --stdio.
+if [ "$1" = "--version" ]; then exec /home/phaedrus/.local/share/theodolite/vue-language-server/node_modules/.bin/vue-language-server --version; fi
+exec /home/phaedrus/.local/share/theodolite/vue-language-server/node_modules/.bin/vue-language-server --stdio

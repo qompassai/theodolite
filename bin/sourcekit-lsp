@@ -1,0 +1,10 @@
+#!/bin/sh
+# sourcekit-lsp from Swift 6.4.3 ubuntu24.04 tarball at
+# ~/.local/share/theodolite/swift/swift-6.4.3-RELEASE-ubuntu24.04.
+# Arch lacks libncurses.so.6; regular copies of the nix ncurses 6.6
+# libs live in ~/.local/share/theodolite/swift-libs and are put on
+# LD_LIBRARY_PATH here. sourcekit-lsp has no --version exit path;
+# the probe is answered with the first line of swift --version.
+export LD_LIBRARY_PATH=/home/phaedrus/.local/share/theodolite/swift-libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+if [ "$1" = "--version" ]; then /home/phaedrus/.local/share/theodolite/swift/swift-6.4.3-RELEASE-ubuntu24.04/usr/bin/swift --version | head -n 1; exit 0; fi
+exec /home/phaedrus/.local/share/theodolite/swift/swift-6.4.3-RELEASE-ubuntu24.04/usr/bin/sourcekit-lsp

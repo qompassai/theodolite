@@ -1,0 +1,3 @@
+#!/bin/sh
+if [ "$1" = "--version" ]; then exec /home/phaedrus/.local/share/theodolite/cargo-roots/taplo/bin/taplo --version; fi
+exec /home/phaedrus/.local/share/theodolite/cargo-roots/taplo/bin/taplo lsp stdio

@@ -1,0 +1,9 @@
+#!/bin/sh
+# GDScript shim: LSP lives in a running Godot editor on TCP
+# 127.0.0.1:6005; socat (nix socat 1.8.1.3, regular copy beside this
+# wrapper at ~/.local/share/theodolite/bin/socat) bridges stdio.
+# Probe answers with Godot's own version (installed godot is 4.8;
+# the bridge pin was re-pinned 4.7.2 -> 4.8 on 2026-12-22 after
+# the route was proven, see the restore record).
+if [ "$1" = "--version" ]; then exec /usr/bin/godot --version; fi
+exec /home/phaedrus/.local/share/theodolite/bin/socat - TCP:127.0.0.1:6005

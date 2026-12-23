@@ -1,0 +1,25 @@
+#!/bin/sh
+# Theodolite bridge wrapper for elixir-ls 0.31.1.
+# The launcher has no --version exit path, so the wrapper answers
+# the probe itself with the pinned string; otherwise it pins a
+# UTF-8 locale, defaults ELIXIR_ERL_OPTIONS and SHELL (launch.sh
+# relaunches through it), and execs language_server.sh.
+# ERL_LIBS PIN (measured 2026-12-22, restore lane): primo's OTP
+# 29 is the split erlang-core package only -- the ssl, public_key,
+# asn1 and inets applications are absent, so the launcher's
+# one-time Mix.install dies in Hex.start ("no such file or
+# directory", ssl.app), and the compile then dies on the missing
+# parsetools application. Banked as regular copies in
+# elixir-ls/erl-libs/ and exposed via ERL_LIBS here: asn1,
+# public_key, ssl, inets from primo's CouchDB-bundled OTP lib
+# (verified loadable: ssl starts under OTP 29 with this path),
+# plus parsetools, syntax_tools, tools, runtime_tools, debugger
+# and dialyzer from the builds.hex.pm OTP-29.2 tarball
+# (sha256 903bfd16b09b1e37eab92b22d838672fd07f1c7ea859dece4146f0b3e408894c,
+# the published builds.txt digest for OTP-29.2).
+if [ "$1" = "--version" ]; then echo "elixir-ls 0.31.1"; exit 0; fi
+export LANG="${LANG:-en_US.UTF-8}"
+export ELIXIR_ERL_OPTIONS="${ELIXIR_ERL_OPTIONS:-+fnu}"
+export SHELL="${SHELL:-/bin/bash}"
+export ERL_LIBS="/home/phaedrus/.local/share/theodolite/elixir-ls/erl-libs${ERL_LIBS:+:$ERL_LIBS}"
+exec /home/phaedrus/.local/share/theodolite/elixir-ls/language_server.sh

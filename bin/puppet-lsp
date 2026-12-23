@@ -1,0 +1,14 @@
+#!/bin/sh
+# puppet-lsp 1.0.0 — theodolite wrapper for puppet-editor-services.
+#
+# Diver puppet_ls runs `ruby puppet-languageserver --stdio
+# --timeout=0` (the puppet-editor-services gem's binstub, gem
+# 2.0.4, user-install at ~/.gem/ruby/3.4.0). The bridge needs a
+# version probe; the gem binstub has none, so this wrapper
+# answers --version itself (the kotlin-lsp shape) and execs the
+# binstub otherwise. Stanza args carry Diver's flags.
+if [ "$1" = "--version" ]; then
+  echo "puppet-editor-services 2.0.4"
+  exit 0
+fi
+exec /usr/bin/ruby /home/phaedrus/.gem/ruby/3.4.0/gems/puppet-editor-services-2.0.4/bin/puppet-languageserver "$@"

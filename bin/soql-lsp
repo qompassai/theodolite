@@ -1,0 +1,6 @@
+#!/bin/sh
+# @salesforce/soql-language-server 1.1.0 (npm user prefix ~/.local).
+# The package ships NO bin entry; the server entry is lib/server.js,
+# run under node with --stdio. Wrapper answers the probe itself.
+if [ "$1" = "--version" ]; then echo "soql-language-server 1.1.0"; exit 0; fi
+exec /usr/bin/node /home/phaedrus/.local/lib/node_modules/@salesforce/soql-language-server/lib/server.js --stdio

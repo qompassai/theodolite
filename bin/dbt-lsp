@@ -1,0 +1,8 @@
+#!/bin/sh
+# Theodolite bridge wrapper for dbt-ls 0.4.4 (pip venv).
+# dbt-ls has no --version exit path (any argv is a connection
+# attempt), so the wrapper answers the probe from the installed
+# package version and otherwise execs the pinned venv binary
+# with --stdio, forwarding the bridge's args verbatim.
+if [ "$1" = "--version" ]; then echo "dbt-ls 0.4.4"; exit 0; fi
+exec /home/phaedrus/.local/share/theodolite/dbt-ls/venv/bin/dbt-ls --stdio "$@"

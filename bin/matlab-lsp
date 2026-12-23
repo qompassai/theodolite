@@ -1,0 +1,15 @@
+#!/bin/sh
+# matlab-lsp 1.0.0 — theodolite wrapper for matlab-language-server.
+#
+# Diver matlab_ls runs `matlab-language-server --stdio`. The
+# server (MathWorks language-matlab VS Code extension, server
+# package matlab-language-server 1.3.17) is extracted from the
+# official VSIX into ~/.local/share/theodolite/matlab-ls/; its
+# bin is a webpack node bundle with no shebang and no --version,
+# so this wrapper answers the probe itself (the kotlin-lsp
+# shape) and execs node on the bundle otherwise.
+if [ "$1" = "--version" ]; then
+  echo "matlab-language-server 1.3.17"
+  exit 0
+fi
+exec /usr/bin/node /home/phaedrus/.local/share/theodolite/matlab-ls/extension/server/out/index.js "$@"

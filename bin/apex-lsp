@@ -1,0 +1,8 @@
+#!/bin/sh
+# Apex (jorje) language server: apex-jorje-lsp.jar from Open VSX
+# salesforce.salesforcedx-vscode-apex 67.23.1 (extension/dist jar),
+# sha256 2549c3ff3bba754b5ce9e49472248946ee9c29ef64b7ecd512fa6db6eaac2027
+# (restored 2026-12-22; jar hash == pin). The jar has no --version;
+# the wrapper answers the probe with the jar's pinned hash prefix.
+if [ "$1" = "--version" ]; then echo "apex-jorje-lsp 2549c3ff3bba"; exit 0; fi
+exec /usr/bin/java -jar /home/phaedrus/.local/share/theodolite/apex/apex-jorje-lsp.jar

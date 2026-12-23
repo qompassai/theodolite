@@ -1,0 +1,6 @@
+#!/bin/sh
+# @salesforce/lwc-language-server 4.12.13 (npm user prefix ~/.local).
+# No --version (starts the server); wrapper answers the probe and
+# serves with --stdio.
+if [ "$1" = "--version" ]; then echo "lwc-language-server 4.12.13"; exit 0; fi
+exec /home/phaedrus/.local/bin/lwc-language-server --stdio

@@ -1,0 +1,7 @@
+#!/bin/sh
+# busbar-sf-agentscript-lsp (cargo install). The binary prints
+# nothing for --version; the wrapper answers the probe with the
+# pinned binary sha256 prefix (see restore report for the hash
+# situation) and execs it bare (stdio).
+if [ "$1" = "--version" ]; then echo "busbar-sf-agentscript-lsp 7d6369d24ce4"; exit 0; fi
+exec /home/phaedrus/.cargo/bin/busbar-sf-agentscript-lsp

@@ -19,9 +19,9 @@ use theodolite::tools::call_tool;
 const FAKE_VERSION: &str = "fake-checker 1.0";
 const GLSLANG: &str = "/usr/bin/glslangValidator";
 /// The design §6 pin, verified live on primo 2026-11-24.
-const GLSLANG_PIN: &str = "Glslang Version: 11:16.6.0
-ESSL Version: OpenGL ES GLSL 3.20 glslang Khronos. 16.6.0
-GLSL Version: 4.60 glslang Khronos. 16.6.0
+const GLSLANG_PIN: &str = "Glslang Version: 11:16.7.0
+ESSL Version: OpenGL ES GLSL 3.20 glslang Khronos. 16.7.0
+GLSL Version: 4.60 glslang Khronos. 16.7.0
 SPIR-V Version 0x00010600, Revision 1
 GLSL.std.450 Version 100, Revision 1
 Khronos Tool ID 8
@@ -500,8 +500,18 @@ fn real_warning_seed_maps_at_severity_2_with_exit_0() {
     let Some((manager, entry)) = real_manager(&dir) else {
         return;
     };
-    let warn = fixture("warn_ext.frag");
-    let (ws, target) = workspace_with(&dir, "warn_ext.frag", &warn);
+    // Seed re-derived against glslang 16.7.0 (2026-12-22): the
+    // original warn_ext.frag seed relied on the
+    // GL_ARB_separate_shader_objects "extension is being used for
+    // location" warnings, which 16.7 no longer emits (measured:
+    // the old seed now produces zero warnings at exit 0). The new
+    // seed warns twice via GL_EXT_shader_explicit_arithmetic_types
+    // declared `: warn` and used at two sites (measured: WARNING
+    // 4:15 and 4:32, exit 0). warn_ext.frag itself is retained
+    // untouched: tests/unit.rs pins its bytes for the parser
+    // golden.
+    let warn = fixture("warn2_167.frag");
+    let (ws, target) = workspace_with(&dir, "warn2_167.frag", &warn);
     let (diagnostics, record) = run(&manager, &entry, &ws, &target, &warn).expect("warn run");
     assert_eq!(diagnostics.len(), 2);
     assert!(diagnostics.iter().all(|d| d.severity == 2));

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Julia 1.13.4 (julialang.org tarball at ~/.local/share/theodolite/julia)
+# + LanguageServer.jl in ~/.local/share/theodolite/julia-lsp-env.
+# Probe passes through to julia --version.
+if [ "$1" = "--version" ]; then exec /home/phaedrus/.local/share/theodolite/julia/bin/julia --version; fi
+exec /home/phaedrus/.local/share/theodolite/julia/bin/julia --startup-file=no --history-file=no --project=/home/phaedrus/.local/share/theodolite/julia-lsp-env -e 'using LanguageServer; runserver()'

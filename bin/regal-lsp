@@ -1,0 +1,12 @@
+#!/bin/sh
+# Theodolite bridge wrapper for regal 0.43.0.
+# Measured 2026-12-22 (restore lane): regal has NO --version flag
+# (errors "unknown flag: --version", rc 1); `regal version` prints a
+# multi-line build block that cannot be pinned verbatim. So the
+# wrapper answers the probe with the pinned line (bridge.toml
+# stanza comment of record) and otherwise execs the pinned binary
+# with all bridge-supplied args. NOTE: the lane task's suggested
+# pass-through (exec regal --version) was tested and fails the
+# probe -- recorded in reports-vendor.md.
+if [ "$1" = "--version" ]; then echo "regal 0.43.0"; exit 0; fi
+exec /home/phaedrus/.local/share/theodolite/regal/regal "$@"

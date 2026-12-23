@@ -33,16 +33,26 @@ import subprocess
 import sys
 import tempfile
 
-STATIX = "/usr/bin/statix"
+STATIX = "/home/phaedrus/.local/state/nix/profiles/profile/bin/statix"
 WRAPPER_VERSION = "statix-check 1.0.0"
+# Route cured 2026-12-22 (theodolite Python/20-language lane):
+# /usr/bin/statix no longer exists on primo (the Dec displacement
+# window); statix now comes from the nix profile (nixpkgs
+# nixos-unstable, 0.6.0-unstable-2026-11-20). statix 0.6 has no
+# --version output at all (subcommand CLI), so the probe below
+# answers with the pinned string after a liveness run, the
+# kotlin-lsp wrapper shape.
+STATIX_VERSION = "statix 0.6.0-unstable-2026-11-20"
 ERRFMT_RE = re.compile(r"^(.+)>(\d+):(\d+):([WE]):(\d+):(.*)$")
 
 
 def version_output():
     out = subprocess.run(
-        [STATIX, "--version"], capture_output=True, text=True, timeout=15
+        [STATIX, "list"], capture_output=True, text=True, timeout=15
     )
-    return WRAPPER_VERSION + "\n" + out.stdout.strip()
+    if out.returncode != 0:
+        raise RuntimeError("statix liveness check failed")
+    return WRAPPER_VERSION + "\n" + STATIX_VERSION
 
 
 def main():

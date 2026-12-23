@@ -926,12 +926,26 @@ fn checker_bound_and_marker_violations_are_rejected() {
 /// and at next20-20261201 rank 7: +ruby-lsp server;
 /// and at next20-20261201 rank 14: +julia-lsp server;
 /// and at theodolite-next20-20261201 rank 20 cure: +dbt-ls server;
-/// and at theodolite-next20-20261201 rank 11: +qlue-ls server.)
+/// and at theodolite-next20-20261201 rank 11: +qlue-ls server;
+/// and at theodolite-python-tooling-20261222 (Owner commission
+/// 2026-12-22, config restored from this fixture after the
+/// salvo-templates displacement): +ty, +pyrefly, +ruff servers
+/// (Python to the diver spec);
+/// and at the same commission, 20 new languages: +nil server
+/// (Nix; nixd/statix-check/deadnix-check re-pinned), +ltex-ls-plus
+/// server (Markdown; marksman no_publish_means_empty cure),
+/// +haskell-language-server, +elp, +perlnavigator, +clojure-lsp,
+/// +crystalline, +fortls, +solc, +svls, +veridian, +ocamllsp,
+/// +fsautocomplete, +janet-lsp, +matlab-lsp, +puppet-lsp,
+/// +jinja-lsp, +fennel-ls, +elm-language-server, +nls servers;
+/// and at the same commission, alternates for blocked slots:
+/// +rescript-lsp, +templ, +jsonnet-ls, +qmlls, +vim-lsp servers
+/// (103 servers total).)
 #[test]
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 75);
+    assert_eq!(config.servers.len(), 103);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,

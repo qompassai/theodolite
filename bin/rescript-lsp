@@ -1,0 +1,15 @@
+#!/bin/sh
+# rescript-lsp 1.0.0 — theodolite wrapper for the ReScript
+# language server.
+#
+# Diver rescript_ls runs the server from the ReScript VS Code
+# extension. That server (rescript-vscode 1.74.0) is extracted
+# from the official VSIX into ~/.local/share/theodolite/
+# rescript-ls; its entry is a node CLI with no --version, so
+# this wrapper answers the probe itself (the kotlin-lsp
+# shape) and execs node on the CLI otherwise.
+if [ "$1" = "--version" ]; then
+  echo "rescript-language-server 1.74.0 (rescript-vscode)"
+  exit 0
+fi
+exec /usr/bin/node /home/phaedrus/.local/share/theodolite/rescript-ls/extension/server/out/cli.js "$@"
