@@ -1,0 +1,14 @@
+#!/bin/sh
+# perlnavigator-lsp 1.0.0 — theodolite wrapper for PerlNavigator.
+#
+# Diver's coverage registry names perlnav_ls the Perl LSP of
+# record. PerlNavigator 0.8.20 (upstream release binary,
+# pkg-bundled node app at ~/.local/share/theodolite/
+# perlnavigator) has no --version of its own, so this wrapper
+# answers the probe itself (the kotlin-lsp shape) and execs
+# the binary otherwise.
+if [ "$1" = "--version" ]; then
+  echo "perlnavigator 0.8.20"
+  exit 0
+fi
+exec /home/phaedrus/.local/share/theodolite/perlnavigator/perlnavigator-linux-x86_64/perlnavigator "$@"

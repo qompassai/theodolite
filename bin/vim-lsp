@@ -1,0 +1,15 @@
+#!/bin/sh
+# vim-lsp 1.0.0 — theodolite wrapper for iamcco's
+# vim-language-server.
+#
+# Diver vim_ls runs vim-language-server --stdio. The server
+# (npm vim-language-server 1.3.0, installed into
+# ~/.local/share/theodolite/vim-ls) has no --version flag
+# (it errors demanding a connection), so this wrapper
+# answers the probe itself (the kotlin-lsp shape) and execs
+# node on the server otherwise.
+if [ "$1" = "--version" ]; then
+  echo "vim-language-server 1.3.0"
+  exit 0
+fi
+exec /usr/bin/node /home/phaedrus/.local/share/theodolite/vim-ls/node_modules/vim-language-server/out/index.js "$@"

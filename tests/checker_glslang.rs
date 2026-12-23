@@ -19,9 +19,9 @@ use theodolite::tools::call_tool;
 const FAKE_VERSION: &str = "fake-checker 1.0";
 const GLSLANG: &str = "/usr/bin/glslangValidator";
 /// The design §6 pin, verified live on primo 2026-11-24.
-const GLSLANG_PIN: &str = "Glslang Version: 11:16.6.0
-ESSL Version: OpenGL ES GLSL 3.20 glslang Khronos. 16.6.0
-GLSL Version: 4.60 glslang Khronos. 16.6.0
+const GLSLANG_PIN: &str = "Glslang Version: 11:16.7.0
+ESSL Version: OpenGL ES GLSL 3.20 glslang Khronos. 16.7.0
+GLSL Version: 4.60 glslang Khronos. 16.7.0
 SPIR-V Version 0x00010600, Revision 1
 GLSL.std.450 Version 100, Revision 1
 Khronos Tool ID 8

@@ -50,6 +50,9 @@ shutdown_grace_ms = 2000
 mutation = "off"
 
 # --- Rust: canonical pair. bacon-ls owns diagnostics (W4 parity:
+# (bacon-ls re-pinned 0.23.0 -> 0.32.0 on 2026-12-22 during the
+# full-config restore; the pin had already moved in the displaced
+# minimal config of 2026-12-17.)
 # bridge diagnostics == standalone bacon-ls); rust-analyzer serves
 # semantics, readiness quiescent (Slice 0 lesson: never read
 # semantics from a server that has not reported quiescent).
@@ -57,7 +60,7 @@ mutation = "off"
 id = "bacon-ls"
 binary = "/home/phaedrus/.cargo/bin/bacon-ls"
 version_probe = ["--version"]
-expect_version = "0.23.0"
+expect_version = "0.32.0"
 languages = ["rust"]
 extensions = ["rs"]
 language_ids = { rs = "rust" }
@@ -192,6 +195,13 @@ env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 # SS4.10 deferred Python pending phlow's WS2, but the Owner's
 # all-file-types order makes availability standing now — evidence
 # sessions still gate any "covered" claim).
+# DISPOSITION 2026-12-22 (diver-spec census): Diver's enable list
+# of record (live ~/.config/nvim/lua/config/lsp.lua) no longer
+# enables jedi_ls -- basedpyright, pyrefly, ruff and ty are the
+# enabled Python servers; the jedi config file remains on disk in
+# Diver but dormant. This stanza is kept as the fallback
+# language-features route (diagnostics_owner = false since the
+# 2026-11-28 promotion); basedpyright owns .py diagnostics.
 [[server]]
 id = "jedi-language-server"
 binary = "/usr/bin/jedi-language-server"
@@ -216,6 +226,11 @@ env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 # diagnostics. The wrapper answers --version from the
 # basedpyright CLI (the langserver has no version exit
 # path) and execs the langserver with --stdio.
+# BINARY ROUTE 2026-12-22: basedpyright 1.40.2 reinstalled via
+# `uv tool install basedpyright`; the wrapper's exec paths were
+# repointed from /usr/bin to ~/.local/bin in the same act. The
+# probe output is unchanged -- the pin below still matches the
+# probed two-line output verbatim.
 [[server]]
 id = "basedpyright"
 binary = "/home/phaedrus/.local/share/theodolite/bin/basedpyright-lsp"
@@ -228,6 +243,73 @@ extensions = ["py"]
 language_ids = { py = "python" }
 readiness = "immediate"
 diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Python (ty): ty 0.0.7 in server mode (Diver lsp/ty_ls.lua:
+# `ty server`), added 2026-12-22 under the Owner's ruling that
+# the bridge follow Diver's Python tooling spec. Type checker;
+# publishes its own diagnostics for open files. Not the
+# diagnostics owner (basedpyright owns .py). Diver's
+# rule-severity table is editor-side presentation and is not
+# duplicated here; project rules live in ty.toml /
+# pyproject.toml, which the server reads itself in both homes.
+[[server]]
+id = "ty"
+binary = "/home/phaedrus/.local/bin/ty"
+args = ["server"]
+version_probe = ["--version"]
+expect_version = "ty 0.0.7"
+languages = ["python"]
+extensions = ["py"]
+language_ids = { py = "python" }
+readiness = "immediate"
+diagnostics_owner = false
+env = { PATH = "/home/phaedrus/.local/bin:/usr/local/bin:/usr/bin:/bin" }
+
+# --- Python (pyrefly): pyrefly 0.45.2 in LSP mode (Diver
+# lsp/pyrefly_ls.lua: `pyrefly lsp`), added 2026-12-22, same
+# ruling as the ty stanza. Type checker; not the diagnostics
+# owner.
+[[server]]
+id = "pyrefly"
+binary = "/home/phaedrus/.local/bin/pyrefly"
+args = ["lsp"]
+version_probe = ["--version"]
+expect_version = "pyrefly 0.45.2"
+languages = ["python"]
+extensions = ["py"]
+language_ids = { py = "python" }
+readiness = "immediate"
+diagnostics_owner = false
+# Diver pyrefly_ls sets displayTypeErrors = 'force-on'; without
+# it pyrefly's LSP decodes a null client configuration and
+# publishes no type errors at all (measured 2026-12-22 by raw
+# LSP probe: bare and section-contents answers publish an
+# empty set; the wrapped answer below publishes the planted
+# bad-argument-type). The bridge answers workspace/configuration
+# with this whole value, and pyrefly reads .pyrefly inside it.
+settings = { pyrefly = { displayTypeErrors = "force-on" } }
+env = { PATH = "/home/phaedrus/.local/bin:/usr/local/bin:/usr/bin:/bin" }
+
+# --- Python (ruff server): ruff 0.17.8 in server mode (Diver
+# lsp/ruff_ls.lua: `ruff server --preview`), added 2026-12-22,
+# same ruling. This is ruff's LSP surface; the ruff-check
+# checker below remains the on-sync cross-check route. Not
+# the diagnostics owner. Project lint configuration
+# (ruff.toml / pyproject.toml) is read from disk by the
+# server in both homes; Diver's editor-side init_options
+# are not duplicated here.
+[[server]]
+id = "ruff"
+binary = "/usr/bin/ruff"
+args = ["server", "--preview"]
+version_probe = ["--version"]
+expect_version = "ruff 0.17.8"
+languages = ["python"]
+extensions = ["py"]
+language_ids = { py = "python" }
+readiness = "immediate"
+diagnostics_owner = false
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 
 [[server]]
@@ -937,7 +1019,7 @@ id = "glslang-vulkan-crosscheck"
 parser = "glslang-validator-1"
 binary = "/usr/bin/glslangValidator"
 version_probe = ["--version"]
-expect_version = "Glslang Version: 11:16.6.0\nESSL Version: OpenGL ES GLSL 3.20 glslang Khronos. 16.6.0\nGLSL Version: 4.60 glslang Khronos. 16.6.0\nSPIR-V Version 0x00010600, Revision 1\nGLSL.std.450 Version 100, Revision 1\nKhronos Tool ID 8\nSPIR-V Generator Version 11\nGL_KHR_vulkan_glsl version 100\nARB_GL_gl_spirv version 100"
+expect_version = "Glslang Version: 11:16.7.0\nESSL Version: OpenGL ES GLSL 3.20 glslang Khronos. 16.7.0\nGLSL Version: 4.60 glslang Khronos. 16.7.0\nSPIR-V Version 0x00010600, Revision 1\nGLSL.std.450 Version 100, Revision 1\nKhronos Tool ID 8\nSPIR-V Generator Version 11\nGL_KHR_vulkan_glsl version 100\nARB_GL_gl_spirv version 100"
 languages = ["glsl"]
 extensions = ["frag", "vert", "geom", "comp", "tesc", "tese", "glsl"]
 language_ids = { frag = "glsl", vert = "glsl", geom = "glsl", comp = "glsl", tesc = "glsl", tese = "glsl", glsl = "glsl" }
@@ -983,7 +1065,7 @@ id = "shaderlab-hlsl-check"
 parser = "glslang-validator-1"
 binary = "/home/phaedrus/.local/share/theodolite/bin/shaderlab-check"
 version_probe = ["--version"]
-expect_version = "shaderlab-check 1.0.0\nGlslang Version: 11:16.6.0\nESSL Version: OpenGL ES GLSL 3.20 glslang Khronos. 16.6.0\nGLSL Version: 4.60 glslang Khronos. 16.6.0\nSPIR-V Version 0x00010600, Revision 1\nGLSL.std.450 Version 100, Revision 1\nKhronos Tool ID 8\nSPIR-V Generator Version 11\nGL_KHR_vulkan_glsl version 100\nARB_GL_gl_spirv version 100"
+expect_version = "shaderlab-check 1.0.0\nGlslang Version: 11:16.7.0\nESSL Version: OpenGL ES GLSL 3.20 glslang Khronos. 16.7.0\nGLSL Version: 4.60 glslang Khronos. 16.7.0\nSPIR-V Version 0x00010600, Revision 1\nGLSL.std.450 Version 100, Revision 1\nKhronos Tool ID 8\nSPIR-V Generator Version 11\nGL_KHR_vulkan_glsl version 100\nARB_GL_gl_spirv version 100"
 languages = ["shaderlab"]
 extensions = ["shader"]
 language_ids = { shader = "shaderlab" }
@@ -1014,7 +1096,7 @@ id = "statix-check"
 parser = "glslang-validator-1"
 binary = "/home/phaedrus/.local/share/theodolite/bin/statix-check"
 version_probe = ["--version"]
-expect_version = "statix-check 1.0.0\nstatix 0.5.8"
+expect_version = "statix-check 1.0.0\nstatix 0.6.0-unstable-2026-11-20"
 languages = ["nix"]
 extensions = ["nix"]
 language_ids = { nix = "nix" }
@@ -1101,7 +1183,7 @@ id = "ruff-check"
 parser = "glslang-validator-1"
 binary = "/home/phaedrus/.local/share/theodolite/bin/ruff-check"
 version_probe = ["--version"]
-expect_version = "ruff-check 1.0.0\nruff 0.17.6"
+expect_version = "ruff-check 1.0.0\nruff 0.17.8"
 languages = ["python"]
 extensions = ["py"]
 language_ids = { py = "python" }
@@ -1327,7 +1409,7 @@ id = "markdownlint-cli2-check"
 parser = "glslang-validator-1"
 binary = "/home/phaedrus/.local/share/theodolite/bin/markdownlint-cli2-check"
 version_probe = ["--version"]
-expect_version = "markdownlint-cli2-check 1.0.0\nmarkdownlint-cli2 v0.24.2 (markdownlint v0.42.2)"
+expect_version = "markdownlint-cli2-check 1.0.0\nmarkdownlint-cli2 v0.25.0 (markdownlint v0.42.2)"
 languages = ["markdown"]
 extensions = ["md", "mdx"]
 language_ids = { md = "markdown", mdx = "markdown" }
@@ -1407,6 +1489,14 @@ extensions = ["md", "mdx"]
 language_ids = { md = "markdown", mdx = "markdown" }
 readiness = "immediate"
 diagnostics_owner = false
+# Marksman publishes publishDiagnostics only for non-empty
+# sets (measured 2026-12-22: a clean file held the evidence-only
+# settle to the ready deadline and failed ServerNotReady, while
+# the planted undefined-reference publish arrived promptly).
+# Same opt-in as nil, same reasoning: after 8 s of silence
+# following the last content sync, the absent publish IS the
+# empty set.
+no_publish_means_empty_ms = 8000
 settings = { marksman = { core = { exclude = ["build/**", "dist/**", ".git/**", "node_modules/**", ".obsidian/**", ".venv/**"], follow_links = true, include = ["**/*.md", "**/*.mdx"], markdown_extensions = ["definition-lists", "footnotes", "wiki-links", "front-matter", "task-lists", "strikethrough", "tables"], root_path = "." }, diagnostics = { enabled = true, ignored = ["frontmatter-missing"], level = "information" }, index = { build_on_change = false, build_on_save = true }, server = { completion = true, hover = true, reference = true }, workspace = { include = ["**/*.md", "**/*.markdown"], exclude = ["node_modules/**", "**/tmp/**"] } } }
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 
@@ -4044,3 +4134,454 @@ language_ids = { rq = "sparql" }
 readiness = "immediate"
 diagnostics_owner = true
 env = { PATH = "/home/phaedrus/.local/share/theodolite/qlue-ls/bin:/usr/local/bin:/usr/bin:/bin" }
+# =====================================================================
+# Part-2 language build-out 2026-12-22 (Owner commission 20:50 PT,
+# refined 20:51 PT: 20 NEW languages; Nix #1 and Markdown #2 were
+# brought to the current Diver spec in place above). Every stanza
+# below follows Diver's server of choice (LIVE ~/.config/nvim:
+# the lsp.lua enable list + lua/config/lang/coverage.lua) and
+# bridge law: expect_version is the exact full probe output
+# measured on primo at build time; wrappers live in bin/ where
+# bare-spawn cannot express the server.
+# =====================================================================
+
+# --- Haskell (rank 3): Diver ghcide_ls is configured but the
+# ghcide binary is no longer distributed standalone; Diver's
+# enabled h_ls runs haskell-language-server-wrapper --lsp, which
+# is this stanza's route. HLS 2.15.0.0 from the upstream release
+# tarball (~/.local/share/theodolite/hls); the estate GHC of
+# record is 9.12.2 (ghcup, ~/.ghcup/ghc/9.12.2) and leads the
+# stanza PATH so the wrapper selects the matching HLS binary.
+[[server]]
+id = "haskell-language-server"
+binary = "/home/phaedrus/.local/share/theodolite/hls/bin/haskell-language-server-wrapper"
+args = ["--lsp"]
+version_probe = ["--version"]
+expect_version = "haskell-language-server version: 2.15.0.0 (GHC: 9.10.3) (PATH: /home/phaedrus/.local/share/theodolite/hls/bin/haskell-language-server-wrapper)"
+languages = ["haskell"]
+extensions = ["hs", "lhs"]
+language_ids = { hs = "haskell", lhs = "literate haskell" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/home/phaedrus/.ghcup/ghc/9.12.2/bin:/home/phaedrus/.local/share/theodolite/hls/bin:/usr/local/bin:/usr/bin:/bin" }
+
+# --- Erlang (rank 4): Diver elp_ls, `elp server`. ELP 2026-12-14
+# release, OTP-29 build matching primo's OTP 29, from the
+# upstream GitHub release (~/.local/share/theodolite/elp).
+[[server]]
+id = "elp"
+binary = "/home/phaedrus/.local/share/theodolite/elp/elp"
+args = ["server"]
+version_probe = ["version"]
+expect_version = "elp 1.1.0+build-2026-12-14"
+languages = ["erlang"]
+extensions = ["erl", "hrl"]
+language_ids = { erl = "erlang", hrl = "erlang" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Perl (rank 5): Diver's coverage registry names perlnav_ls
+# the Perl LSP of record (perl_ls/perlp_ls are configured but
+# not coverage-primary). PerlNavigator 0.8.20 upstream release
+# binary (pkg-bundled node app, no --version of its own) — the
+# stanza probes through the bin/perlnavigator-lsp wrapper, which
+# answers the probe itself (the kotlin-lsp shape).
+[[server]]
+id = "perlnavigator"
+binary = "/home/phaedrus/.local/share/theodolite/bin/perlnavigator-lsp"
+version_probe = ["--version"]
+expect_version = "perlnavigator 0.8.20"
+languages = ["perl"]
+extensions = ["pl", "pm", "t"]
+language_ids = { pl = "perl", pm = "perl", t = "perl" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Clojure (rank 6): Diver clojure_ls, `clojure-lsp`.
+# Upstream native-static release 2026.10.15-11.42.38
+# (~/.local/share/theodolite/clojure-lsp).
+[[server]]
+id = "clojure-lsp"
+binary = "/home/phaedrus/.local/share/theodolite/clojure-lsp/clojure-lsp"
+version_probe = ["--version"]
+expect_version = '''clojure-lsp 2026.10.15-11.42.38
+clj-kondo 2026.08.05-SNAPSHOT (c50ca52)'''
+languages = ["clojure"]
+extensions = ["clj", "cljs", "cljc", "edn"]
+language_ids = { clj = "clojure", cljs = "clojurescript", cljc = "clojure", edn = "edn" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Gleam (rank 7): Diver gleam_ls, `gleam lsp` (the Arch
+# gleam binary's built-in server).
+[[server]]
+id = "gleam"
+binary = "/usr/bin/gleam"
+args = ["lsp"]
+version_probe = ["--version"]
+expect_version = "gleam 1.19.2"
+languages = ["gleam"]
+extensions = ["gleam"]
+language_ids = { gleam = "gleam" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Crystal (rank 8): Diver crystalline_ls, `crystalline`.
+# Crystalline 0.20.0 upstream musl release binary
+# (~/.local/share/theodolite/crystalline).
+[[server]]
+id = "crystalline"
+binary = "/home/phaedrus/.local/share/theodolite/crystalline/crystalline"
+version_probe = ["--version"]
+expect_version = "0.20.0+a5f6f1b"
+languages = ["crystal"]
+extensions = ["cr"]
+language_ids = { cr = "crystal" }
+readiness = "first-response"
+diagnostics_owner = true
+# Crystalline shells out to the  compiler (measured:
+# without it the server dies on a spawn error frame). Crystal
+# 1.21.1 comes from the nix profile; its bin dir leads the PATH.
+env = { PATH = "/home/phaedrus/.local/state/nix/profiles/profile/bin:/usr/local/bin:/usr/bin:/bin" }
+
+# --- Fortran (rank 9): Diver fort_ls, fortls with Diver's
+# behavioural flags (the workspace-shaping flags --source_dirs /
+# --excl_paths / --include_dirs stay workspace material).
+# fortls 3.2.2 via uv tool (estate route).
+[[server]]
+id = "fortls"
+binary = "/home/phaedrus/.local/bin/fortls"
+args = ["--notify_init", "--incremental_sync", "--hover_signature", "--hover_language=fortran90", "--use_signature_help", "--enable_code_actions", "--sort_keywords", "--nthreads", "8", "--recursion_limit", "2000"]
+version_probe = ["--version"]
+expect_version = "3.2.2"
+languages = ["fortran"]
+extensions = ["f90", "f95", "f03", "f08", "f", "for"]
+language_ids = { f90 = "fortran", f95 = "fortran", f03 = "fortran", f08 = "fortran", f = "fortran", "for" = "fortran" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/home/phaedrus/.local/bin:/usr/local/bin:/usr/bin:/bin" }
+
+# --- Solidity (rank 10): Diver enables both solc_ls and
+# solidity_ls; this stanza is solc_ls, `solc --lsp` — the
+# compiler's own server. solc 0.9.0 REMOVED the built-in LSP
+# (measured: "LSP support has been removed from solc"), so the
+# stanza pins the last LSP-carrying release, v0.8.30 static
+# binary (~/.local/share/theodolite/solc).
+[[server]]
+id = "solc"
+binary = "/home/phaedrus/.local/share/theodolite/solc/solc-0.8.30"
+args = ["--lsp"]
+version_probe = ["--version"]
+expect_version = '''solc, the solidity compiler commandline interface
+Version: 0.8.30+commit.73712a01.Linux.g++'''
+languages = ["solidity"]
+extensions = ["sol"]
+language_ids = { sol = "solidity" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- SystemVerilog (rank 11): Diver enables sv_ls and
+# veridian_ls; this stanza is sv_ls (svls 0.2.14, cargo
+# install). veridian is not on crates.io under that name and
+# was not needed once svls landed.
+[[server]]
+id = "svls"
+binary = "/home/phaedrus/.cargo/bin/svls"
+version_probe = ["--version"]
+expect_version = "svls 0.2.14"
+languages = ["systemverilog", "verilog"]
+extensions = ["sv", "svh", "v", "vh"]
+language_ids = { sv = "systemverilog", svh = "systemverilog", v = "verilog", vh = "verilog" }
+readiness = "immediate"
+diagnostics_owner = false
+# svls measured 2026-12-22: its default svlint ruleset fires
+# 11 style diagnostics on a minimal clean module, and the
+# .svlint.toml rule suppression did not take through the
+# bridge, so svls does not own SystemVerilog diagnostics;
+# veridian (below) does. svls stays reachable by explicit id
+# as the lint channel.
+env = { PATH = "/home/phaedrus/.cargo/bin:/usr/local/bin:/usr/bin:/bin" }
+
+# --- OCaml (rank 12): Diver ocaml_ls, `ocamllsp`. The system
+# OCaml 5.5 cannot build ocaml-lsp-server's dep tree
+# (ocamlbuild 0.16.1 fails on 5.5), so the server lives in a
+# dedicated opam switch on OCaml 5.2.0 (theo-lsp52), which
+# built ocaml-lsp-server 1.21.0 clean.
+[[server]]
+id = "ocamllsp"
+binary = "/home/phaedrus/.opam/theo-lsp52/bin/ocamllsp"
+version_probe = ["--version"]
+expect_version = "1.21.0"
+languages = ["ocaml"]
+extensions = ["ml", "mli"]
+language_ids = { ml = "ocaml", mli = "ocaml.interface" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/home/phaedrus/.opam/theo-lsp52/bin:/usr/local/bin:/usr/bin:/bin" }
+
+# --- F# (rank 13): Diver fsautocomplete_ls,
+# `fsautocomplete --adaptive-lsp-server-enabled`.
+# fsautocomplete 0.88.3 via dotnet tool install
+# (~/.local/share/theodolite/fsautocomplete).
+[[server]]
+id = "fsautocomplete"
+binary = "/home/phaedrus/.local/share/theodolite/fsautocomplete/fsautocomplete"
+args = ["--adaptive-lsp-server-enabled"]
+version_probe = ["--version"]
+expect_version = "0.88.3+f47e54f06ebfa277a06f74930988a2dbf701b1c4"
+languages = ["fsharp"]
+extensions = ["fs", "fsi", "fsx"]
+language_ids = { fs = "fsharp", fsi = "fsharp", fsx = "fsharp" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Janet (rank 14): Diver janet_ls, `janet-lsp --stdio`.
+# The Arch janet interpreter is gone from primo (the script's
+# /usr/bin/janet shebang dangles); janet 1.41.2 comes from the
+# nix profile and runs the script explicitly.
+[[server]]
+id = "janet-lsp"
+binary = "/home/phaedrus/.local/state/nix/profiles/profile/bin/janet"
+args = ["/home/phaedrus/.local/share/theodolite/janet-tree/bin/janet-lsp", "--stdio"]
+version_probe = ["--version"]
+expect_version = "1.41.2-release"
+languages = ["janet"]
+extensions = ["janet"]
+language_ids = { janet = "janet" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/home/phaedrus/.local/state/nix/profiles/profile/bin:/usr/local/bin:/usr/bin:/bin", JANET_PATH = "/home/phaedrus/.local/share/theodolite/janet-tree/lib" }
+
+# --- MATLAB (rank 15): Diver matlab_ls,
+# `matlab-language-server --stdio`. The npm name is a
+# 0.0.1-security placeholder (not installed); the server is
+# MathWorks' official VS Code extension server package
+# (matlab-language-server 1.3.17), extracted from the VSIX
+# into ~/.local/share/theodolite/matlab-ls and run through
+# the bin/matlab-lsp wrapper (probe + node exec).
+[[server]]
+id = "matlab-lsp"
+binary = "/home/phaedrus/.local/share/theodolite/bin/matlab-lsp"
+args = ["--stdio"]
+version_probe = ["--version"]
+expect_version = "matlab-language-server 1.3.17"
+languages = ["matlab"]
+extensions = ["m"]
+language_ids = { m = "matlab" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Puppet (rank 16): Diver puppet_ls,
+# `ruby puppet-languageserver --stdio --timeout=0`
+# (puppet-editor-services gem 2.0.4, gem --user-install),
+# run through the bin/puppet-lsp wrapper (probe + ruby exec).
+[[server]]
+id = "puppet-lsp"
+binary = "/home/phaedrus/.local/share/theodolite/bin/puppet-lsp"
+args = ["--stdio", "--timeout=0"]
+version_probe = ["--version"]
+expect_version = "puppet-editor-services 2.0.4"
+languages = ["puppet"]
+extensions = ["pp"]
+language_ids = { pp = "puppet" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Jinja (rank 17): Diver jinja_ls, `jinja-lsp`.
+# jinja-lsp 0.2.3 via cargo install.
+[[server]]
+id = "jinja-lsp"
+binary = "/home/phaedrus/.cargo/bin/jinja-lsp"
+version_probe = ["--version"]
+expect_version = "jinja-lsp 0.2.3"
+languages = ["jinja"]
+extensions = ["jinja", "jinja2", "j2"]
+language_ids = { jinja = "jinja", jinja2 = "jinja", j2 = "jinja" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/home/phaedrus/.cargo/bin:/usr/local/bin:/usr/bin:/bin" }
+
+# --- Fennel (rank 18): Diver fennel_ls, `fennel-ls`.
+# fennel-ls 0.2.4 via luarocks --local (estate route).
+[[server]]
+id = "fennel-ls"
+binary = "/home/phaedrus/.luarocks/bin/fennel-ls"
+version_probe = ["--version"]
+expect_version = "0.2.4"
+languages = ["fennel"]
+extensions = ["fnl"]
+language_ids = { fnl = "fennel" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/home/phaedrus/.luarocks/bin:/usr/local/bin:/usr/bin:/bin" }
+
+# --- Elm (rank 19): Diver elm_ls, `elm-language-server`.
+# @elm-tooling/elm-language-server 2.10.0 via npm --prefix
+# into ~/.local/share/theodolite/elm-ls.
+[[server]]
+id = "elm-language-server"
+binary = "/home/phaedrus/.local/share/theodolite/elm-ls/node_modules/.bin/elm-language-server"
+version_probe = ["--version"]
+expect_version = "2.10.0"
+languages = ["elm"]
+extensions = ["elm"]
+language_ids = { elm = "elm" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Nickel (rank 20): Diver nickel_ls, `nls`. The Arch
+# /usr/bin/nls is broken on primo (links libnixcmd.so.2.35.3,
+# primo's nix is 2.36.1); the stanza uses the upstream
+# nickel 1.18.0 release binary
+# (~/.local/share/theodolite/nls).
+[[server]]
+id = "nls"
+binary = "/home/phaedrus/.local/share/theodolite/nls/nls"
+version_probe = ["--version"]
+expect_version = "nickel-lang-lsp nls 1.18.0 (rev e6515c4)"
+languages = ["nickel"]
+extensions = ["ncl"]
+language_ids = { ncl = "nickel" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Markdown prose (slot 2 companion): Diver's ENABLED
+# Markdown LSP is ltexplus_ls (`ltex-ls-plus`) — marksman is
+# configured in Diver but not enabled, and the bridge carries
+# it under the Owner's 2026-11-29 W-1 ruling. ltex-ls-plus
+# 19.0.0 (upstream release, Java) joins it here so the bridge
+# serves Markdown to the full current Diver spec. The probe
+# prints a JSON block; the pin is that block verbatim.
+# settings carry Diver's side of the contract: ltex.language
+# is answered to its workspace/configuration requests.
+[[server]]
+id = "ltex-ls-plus"
+binary = "/home/phaedrus/.local/share/theodolite/ltex-ls-plus/ltex-ls-plus-19.0.0/bin/ltex-ls-plus"
+version_probe = ["--version"]
+expect_version = '''{
+  "ltex-ls": "19.0.0",
+  "java": "21.0.10"
+}'''
+languages = ["markdown", "latex"]
+extensions = ["md", "markdown", "tex"]
+language_ids = { md = "markdown", markdown = "markdown", tex = "latex" }
+readiness = "first-response"
+diagnostics_owner = false
+settings = { ltex = { language = "en-US" } }
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+
+# --- SystemVerilog owner: veridian (Diver veridian_ls).
+# Not on crates.io and the git build fails on the current
+# Rust (sv-parser-syntaxtree), so the stanza runs the
+# upstream nightly release binary
+# (~/.local/share/theodolite/veridian).
+[[server]]
+id = "veridian"
+binary = "/home/phaedrus/.local/share/theodolite/veridian/veridian"
+version_probe = ["--version"]
+expect_version = "veridian 0.1.0"
+languages = ["systemverilog", "verilog"]
+extensions = ["sv", "svh", "v", "vh"]
+language_ids = { sv = "systemverilog", svh = "systemverilog", v = "verilog", vh = "verilog" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+
+# --- Alternate A (for Crystal, rank 8 — BLOCKED, see the
+# record): ReScript. Diver rescript_ls. Server extracted
+# from the official rescript-vscode 1.74.0 VSIX into
+# ~/.local/share/theodolite/rescript-ls, run through the
+# bin/rescript-lsp wrapper (probe + node exec).
+[[server]]
+id = "rescript-lsp"
+binary = "/home/phaedrus/.local/share/theodolite/bin/rescript-lsp"
+args = ["--stdio"]
+version_probe = ["--version"]
+expect_version = "rescript-language-server 1.74.0 (rescript-vscode)"
+languages = ["rescript"]
+extensions = ["res", "resi"]
+language_ids = { res = "rescript", resi = "rescript" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Alternate B (for Fortran/Puppet, whichever stays
+# blocked — see the record): Templ. Diver templ_ls,
+# . templ v0.3.1118 via go install (estate route
+# for Go tooling).
+[[server]]
+id = "templ"
+binary = "/home/phaedrus/.local/share/theodolite/templ/templ"
+args = ["lsp"]
+version_probe = ["version"]
+expect_version = "v0.3.1118"
+languages = ["templ"]
+extensions = ["templ"]
+language_ids = { templ = "templ" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+
+# --- Alternate C (for the next blocked slot — see the
+# record): Jsonnet. Diver jsonnet_ls. grafana
+# jsonnet-language-server via go install (estate route
+# for Go tooling).
+[[server]]
+id = "jsonnet-ls"
+binary = "/home/phaedrus/.local/share/theodolite/jsonnet-ls/jsonnet-language-server"
+version_probe = ["--version"]
+expect_version = "jsonnet-language-server version dev"
+languages = ["jsonnet"]
+extensions = ["jsonnet", "libsonnet"]
+language_ids = { jsonnet = "jsonnet", libsonnet = "jsonnet" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+
+# --- Alternate D (for the next blocked slot — see the
+# record): QML. Diver qmlls. Qt 6.12.1 qmlls from the
+# system Qt6 install.
+[[server]]
+id = "qmlls"
+binary = "/usr/lib/qt6/bin/qmlls"
+version_probe = ["--version"]
+expect_version = "qmlls 6.12.1"
+languages = ["qml"]
+extensions = ["qml"]
+language_ids = { qml = "qml" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+
+# --- Alternate E (for the next blocked slot — see the
+# record): Vim script. Diver vim_ls. iamcco
+# vim-language-server 1.3.0 via npm into
+# ~/.local/share/theodolite/vim-ls, run through the
+# bin/vim-lsp wrapper (probe + node exec).
+[[server]]
+id = "vim-lsp"
+binary = "/home/phaedrus/.local/share/theodolite/bin/vim-lsp"
+args = ["--stdio"]
+version_probe = ["--version"]
+expect_version = "vim-language-server 1.3.0"
+languages = ["vim"]
+extensions = ["vim"]
+language_ids = { vim = "vim" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
