@@ -73,7 +73,7 @@ diagnostics_owner = true
 # under the bridge (git rev-parse short-circuit), so every Rust
 # diagnostics read through the bridge was a silent zero.
 initialization_options = { useBaconBackend = true }
-env = { PATH = "/home/phaedrus/.cargo/bin:/usr/local/bin:/usr/bin:/bin" }
+env = { PATH = "/opt/cuda/bin:/home/phaedrus/.cargo/bin:/usr/local/bin:/usr/bin:/bin", RUSTC_WRAPPER = "", CUDA_HOME = "/opt/cuda", CUDARC_CUDA_VERSION = "13040" }
 
 [[server]]
 id = "rust-analyzer"
@@ -85,7 +85,7 @@ extensions = ["rs"]
 language_ids = { rs = "rust" }
 readiness = "quiescent"
 initialization_options = {}
-env = { PATH = "/home/phaedrus/.cargo/bin:/usr/local/bin:/usr/bin:/bin" }
+env = { PATH = "/opt/cuda/bin:/home/phaedrus/.cargo/bin:/usr/local/bin:/usr/bin:/bin", RUSTC_WRAPPER = "", CUDA_HOME = "/opt/cuda", CUDARC_CUDA_VERSION = "13040" }
 
 # --- Lua: lua-language-server 3.19.2 (Arch package, /usr/bin).
 [[server]]
