@@ -4615,3 +4615,276 @@ language_ids = { vim = "vim" }
 readiness = "first-response"
 diagnostics_owner = true
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+# =====================================================================
+# +10 languages (Owner commission 2026-12-26): the next uncovered
+# languages in Diver's enable list of record (lua/config/lsp.lua),
+# in Diver order, plus Rattle by mandate. CSS and Markdown were
+# already covered (vscode-css-language-server; marksman +
+# ltex-ls-plus + markdownlint-cli2-check), so their slots passed
+# down the list. Avalonia (avalonia_ls) has no standalone stdio
+# route -- its only distribution is bundled inside a VS Code
+# extension and its diagnostics are compiled-project-metadata
+# bound -- so it is the named residual of this set and Blueprint
+# (next in Diver order, binary already on primo) takes the slot.
+# Alloy (alloy_ls) is the second named residual: its language
+# server implements no diagnostics at all (capabilities
+# measured by direct probe 2026-12-26: hover/definition/
+# references/symbols/codeLens/rename/documentLink only; zero
+# publishDiagnostics on open and on save), so the bridge has
+# no diagnostics channel to read. BitBake (next uncovered in
+# Diver order) takes Alloy's slot; the Alloy stanza is
+# struck from this set, not silently dropped.
+# Arduino (arduino_ls) is the third named residual: the
+# server starts and indexes, then panics in its own
+# clangd-symbol conversion (clang2IdeSymbolTags,
+# "panic: not implemented") against the system clangd
+# while indexing the arduino:avr core -- on the Arch
+# snapshot build and on the official 0.7.7 release build
+# alike (measured 2026-12-26, server log in the lane
+# seat). Brioche (next in Diver order) takes its slot;
+# the Arduino stanza is struck, not silently dropped.
+# BitBake (bitbake_ls) is the fourth named residual:
+# its server publishes diagnostics sets, but every set
+# was empty for four planted error classes (unclosed
+# quote, unclosed brace, unclosed ${) across flat and
+# layer layouts, probed directly and through the bridge
+# (2026-12-26, probes in the lane seat). BrightScript
+# (next in Diver order) takes its slot; the BitBake
+# stanza is struck, not silently dropped.
+# BrightScript (brightscript_ls) is the fifth named
+# residual: its server requires an answered
+# `workspace/workspaceFolders` request, which the
+# bridge's server-request handler does not implement
+# (it replies -32601 to undeclared methods), and the
+# server dies on that reply within a second of
+# `initialize` (measured through the bridge and with a
+# passive client, 2026-12-26). The cure is a bridge
+# code change (a workspaceFolders arm in
+# handle_server_request), outside this set's scope.
+# C3 (c3lsp) was passed over before it: the c3c 0.8.7
+# release ships no language-server binary and no
+# c3lsp distribution was found at its obvious homes.
+# Cairo (next in Diver order) takes the slot; the
+# BrightScript stanza is struck, not silently dropped.
+# Every stanza below is gated by a same-session planted control
+# through this bridge (plant -> count >= 1 -> restore + sha256 ->
+# count 0); proofs in the lane seat
+# ~/.local/share/pax/theodolite-lsp-expansion-20261226/proofs/.
+# Every stanza's env carries TMPDIR pointing at
+# ~/.local/share/theodolite/tmp: primo's /tmp is a shared
+# tmpfs that fills up, and servers that write startup temp
+# or log files there die or hang before answering
+# `initialize` (measured on the Ada server: ADA.IO_
+# EXCEPTIONS.USE_ERROR "Disk full" on its startup log,
+# initialize never answered; the same exposure class
+# covers the JVM and dotnet servers in this set).
+# =====================================================================
+
+# --- Ada: Diver ada_ls, `ada_language_server`. AdaCore ALS
+# 2027.0.202610121, official GitHub release tarball
+# (als-2027.0.202610121-linux-x64) in ~/.local/share/theodolite/
+# ada-ls/. The probe prints the full "ALS version: ..." line.
+# ALS ships no Ada runtime: without a GNAT toolchain it
+# analyses files but reports "cannot find name 'Ada'" on
+# every unit (measured). The toolchain is the Alire
+# user-local install (alr 2.1.1 in ~/.local/share/
+# theodolite/alire/, toolchains under ~/.cache/alire/
+# toolchains/: gnat_native 16.1.0, gprbuild 26.0.1); its
+# bin dirs ride the stanza PATH so ALS binds the runtime.
+[[server]]
+id = "ada-language-server"
+binary = "/home/phaedrus/.local/share/theodolite/ada-ls/vscode/ada/x64/linux/ada_language_server"
+version_probe = ["--version"]
+expect_version = "ALS version: 2027.0.202610121 ()"
+languages = ["ada"]
+extensions = ["ads", "adb"]
+language_ids = { ads = "ada", adb = "ada" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/home/phaedrus/.cache/alire/toolchains/gnat_native_16.1.0_9f74f58a/bin:/home/phaedrus/.cache/alire/toolchains/gprbuild_26.0.1_e3f27f25/bin:/usr/local/bin:/usr/bin:/bin", TMPDIR = "/home/phaedrus/.local/share/theodolite/tmp" }
+
+# --- Aiken: Diver aiken_ls, `aiken lsp`. Aiken v1.1.24,
+# official GitHub release tarball
+# (aiken-x86_64-unknown-linux-musl) in
+# ~/.local/share/theodolite/aiken/.
+[[server]]
+id = "aiken"
+binary = "/home/phaedrus/.local/share/theodolite/aiken/aiken-x86_64-unknown-linux-musl/aiken"
+args = ["lsp"]
+version_probe = ["--version"]
+expect_version = "aiken v1.1.24+bacbeb3"
+languages = ["aiken"]
+extensions = ["ak"]
+language_ids = { ak = "aiken" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin", TMPDIR = "/home/phaedrus/.local/share/theodolite/tmp" }
+
+# --- Ansible: Diver ansible_ls, `ansible-language-server
+# --stdio`. @ansible/ansible-language-server 1.2.3 via npm
+# into ~/.local/share/theodolite/ansible-ls/ (vim-lsp
+# precedent). Extensions overlap the yaml stanza's on
+# purpose: the bridge already runs overlapping claims
+# (sql x3, systemverilog x2), and callers name the server
+# they mean.
+[[server]]
+id = "ansible-language-server"
+binary = "/home/phaedrus/.local/share/theodolite/ansible-ls/node_modules/@ansible/ansible-language-server/bin/ansible-language-server"
+args = ["--stdio"]
+version_probe = ["--version"]
+expect_version = "1.2.3"
+languages = ["ansible"]
+extensions = ["yml", "yaml"]
+language_ids = { yml = "ansible", yaml = "ansible" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin", TMPDIR = "/home/phaedrus/.local/share/theodolite/tmp" }
+
+# --- Atopile: Diver atopile_ls, `ato lsp start`. atopile
+# via uv tool install (estate Python route); ~/.local/bin/
+# ato. Version pinned at 0.15.8, the last CLI release:
+# the 0.12 line prints an end-of-life notice and exits
+# instead of serving (measured), and 0.16+ replaced the
+# CLI with a web app -- no stdio LSP. 0.15.8 requires
+# Python 3.14; installed with `uv tool install --python
+# 3.14 atopile==0.15.8`.
+[[server]]
+id = "atopile"
+binary = "/home/phaedrus/.local/bin/ato"
+args = ["lsp", "start"]
+version_probe = ["--version"]
+expect_version = "0.15.8"
+languages = ["ato"]
+extensions = ["ato"]
+language_ids = { ato = "ato" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/home/phaedrus/.local/bin:/usr/local/bin:/usr/bin:/bin", TMPDIR = "/home/phaedrus/.local/share/theodolite/tmp" }
+
+# --- Beancount: Diver beancount_ls,
+# `beancount-language-server --stdio`. polarmutex
+# beancount-language-server 1.9.2, official GitHub release
+# binary in ~/.local/share/theodolite/beancount-ls/.
+# Its diagnostics are produced by the Python beancount
+# checker: the server shells out to `bean-check` from
+# PATH (measured: with no bean-check reachable it starts
+# cleanly and publishes nothing, forever). bean-check is
+# the uv-tool beancount install in ~/.local/bin (an
+# orphaned pre-existing bean-check script whose module
+# had been lost was replaced by that install,
+# 2026-12-26).
+[[server]]
+id = "beancount-language-server"
+binary = "/home/phaedrus/.local/share/theodolite/beancount-ls/beancount-language-server"
+args = ["--stdio"]
+version_probe = ["--version"]
+expect_version = "beancount-language-server 1.9.2"
+languages = ["beancount"]
+extensions = ["beancount", "bean"]
+language_ids = { beancount = "beancount", bean = "beancount" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/home/phaedrus/.local/bin:/usr/local/bin:/usr/bin:/bin", TMPDIR = "/home/phaedrus/.local/share/theodolite/tmp" }
+
+# --- Bicep: Diver bicep_ls, `dotnet bicep-langserver`.
+# Bicep LangServer 0.50.24 (Azure/bicep release asset
+# bicep-langserver.zip), dlls in
+# ~/.local/share/theodolite/bicep-ls/. The dll has no
+# version probe; the wrapper bin/bicep-lsp answers it
+# (kotlin-lsp precedent) and execs via the system dotnet.
+[[server]]
+id = "bicep-langserver"
+binary = "/home/phaedrus/.local/share/theodolite/bin/bicep-lsp"
+version_probe = ["--version"]
+expect_version = "bicep-langserver 0.50.24"
+languages = ["bicep"]
+extensions = ["bicep", "bicepparam"]
+language_ids = { bicep = "bicep", bicepparam = "bicep-params" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin", TMPDIR = "/home/phaedrus/.local/share/theodolite/tmp" }
+
+# --- Rattle: Diver rattle_ls, `rattle lsp` (the lsp extra
+# of rattle-lint). Rattle 3.5.0 via uv tool install
+# (estate Python route); ~/.local/bin/rattle. Python
+# diagnostics stay owned by basedpyright; Rattle is the
+# lint channel Diver runs beside it (its rules engage
+# only under a project's own [tool.rattle] config --
+# hierarchical discovery, no --config passed, exactly as
+# Diver runs it).
+[[server]]
+id = "rattle"
+binary = "/home/phaedrus/.local/bin/rattle"
+args = ["lsp"]
+version_probe = ["--version"]
+expect_version = "rattle 3.5.0"
+languages = ["python"]
+extensions = ["py"]
+language_ids = { py = "python" }
+readiness = "immediate"
+diagnostics_owner = false
+env = { PATH = "/home/phaedrus/.local/bin:/usr/local/bin:/usr/bin:/bin", TMPDIR = "/home/phaedrus/.local/share/theodolite/tmp" }
+
+# --- Blueprint: Diver blueprint_ls, `blueprint-compiler
+# lsp`. System binary (Arch package blueprint-compiler
+# 0.22.2). Takes the Avalonia slot (see the set header).
+[[server]]
+id = "blueprint-compiler"
+binary = "/usr/bin/blueprint-compiler"
+args = ["lsp"]
+version_probe = ["--version"]
+expect_version = "0.22.2"
+languages = ["blueprint"]
+extensions = ["blp"]
+language_ids = { blp = "blueprint" }
+readiness = "immediate"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin", TMPDIR = "/home/phaedrus/.local/share/theodolite/tmp" }
+
+# --- Brioche: Diver brioche_ls, `brioche lsp`. Brioche
+# 0.1.8, official GitHub release tarball
+# (brioche-x86_64-linux) in ~/.local/share/theodolite/
+# brioche/root/ -- the whole tree, not the bare binary:
+# the packed binary locates its resource dir
+# (brioche-resources.d/) relative to the executable and
+# exits 121 ("brioche pack resource dir not found") when
+# the binary is copied out on its own (measured).
+# Takes the Arduino slot (see the set header).
+[[server]]
+id = "brioche"
+binary = "/home/phaedrus/.local/share/theodolite/brioche/root/bin/brioche"
+args = ["lsp"]
+version_probe = ["--version"]
+expect_version = "brioche 0.1.8"
+languages = ["brioche"]
+extensions = ["bri"]
+language_ids = { bri = "brioche" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/usr/local/bin:/usr/bin:/bin", TMPDIR = "/home/phaedrus/.local/share/theodolite/tmp" }
+
+# --- Cairo: Diver cairo_ls, `scarb-cairo-language-server`.
+# Ships inside the Scarb bundle: Scarb 2.22.0, official
+# GitHub release tarball in ~/.local/share/theodolite/
+# scarb/root/ (whole tree; the server locates the Cairo
+# corelib relative to the bundle). The server has no
+# version flag (a bare invocation starts serving), so
+# the wrapper bin/cairo-lsp answers the probe itself
+# (kotlin-lsp precedent). The server locates Scarb
+# through the SCARB env var, not PATH (measured: with
+# SCARB unset it notifies `scarb/could-not-find-scarb-
+# executable`, project loading fails, and it never
+# publishes); the stanza sets SCARB to the bundle's
+# scarb and also carries the bundle's bin dir on PATH.
+# Takes the BrightScript slot (see the set header).
+[[server]]
+id = "cairo-language-server"
+binary = "/home/phaedrus/.local/share/theodolite/bin/cairo-lsp"
+version_probe = ["--version"]
+expect_version = "cairo-language-server 2.22.0"
+languages = ["cairo"]
+extensions = ["cairo"]
+language_ids = { cairo = "cairo" }
+readiness = "first-response"
+diagnostics_owner = true
+env = { PATH = "/home/phaedrus/.local/share/theodolite/scarb/root/bin:/usr/local/bin:/usr/bin:/bin", TMPDIR = "/home/phaedrus/.local/share/theodolite/tmp", SCARB = "/home/phaedrus/.local/share/theodolite/scarb/root/bin/scarb" }
