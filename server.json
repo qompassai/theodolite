@@ -13,9 +13,9 @@
         "zenodoCommunity": "https://zenodo.org/communities/qompassai"
       },
       "ai.qompass/theodolite/generated-from": {
-        "date": "2026-12-12",
-        "generator": "gunsmith 0.7.0",
-        "sourceCommit": "28da0cf"
+        "date": "2026-12-27",
+        "generator": "gunsmith 0.16.0",
+        "sourceCommit": "892c664"
       },
       "versionNote": "0.4.0: MCP Apps surface lands (SEP-1865) — one ui:// session + diagnostics board rendered at read time from live pinned-session state, linked from the diagnostics tool definition; all tool text results unchanged."
     }
