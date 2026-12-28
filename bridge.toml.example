@@ -204,3 +204,70 @@ readiness = "immediate"
 diagnostics_owner = true
 send_root_path = true
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+
+# --- Bridge-expansion arms (0.5.0, 2026-12-28) -------------------
+# Four more stanza kinds share the one id namespace and the same
+# pin discipline (absolute binary, exact expect_version probed at
+# session start, scrubbed env, bounded runs, typed errors).
+# A stanza belongs in a live config only with its own
+# planted-control gate passed on that machine.
+
+# Formatter: one-shot; the formatted text returns as data, the
+# bridge never writes the caller's file. mode "stdin" pipes the
+# document in and reads it back from stdout; mode "tempfile"
+# formats a bridge temp copy ({path} names it).
+[[formatter]]
+id = "example-fmt"
+binary = "/usr/bin/shfmt"
+version_probe = ["--version"]
+expect_version = "RECORD-ON-TARGET-MACHINE"
+languages = ["shell"]
+extensions = ["sh", "bash"]
+mode = "stdin"
+command = ["/usr/bin/shfmt"]
+
+# Linter: desugars into the checker machinery and answers the
+# existing `diagnostics` tool by explicit id, always cross-check
+# authority. parser is one of the closed profiles:
+# "glslang-validator-1", "gcc-1" (path:line[:col][: sev]: msg),
+# "lint-json-1" (flat JSON objects; the json_* keys name the
+# fields, json_severity_map the severity words).
+[[linter]]
+id = "example-lint"
+binary = "/usr/bin/pycodestyle"
+version_probe = ["--version"]
+expect_version = "RECORD-ON-TARGET-MACHINE"
+languages = ["python"]
+extensions = ["py"]
+parser = "gcc-1"
+command = ["/usr/bin/pycodestyle", "-"]
+root_markers = ["pyproject.toml", ".git"]
+
+# DAP: a bounded scripted run (dap_run) — initialize, launch or
+# attach with the caller's configuration object, setBreakpoints,
+# configurationDone, first stopped event read as data, disconnect.
+# transport "tcp" is for server-type adapters that LISTEN on the
+# given port (the bridge connects as client); "{port}" in args is
+# substituted with a bridge-chosen free port.
+[[dap]]
+id = "example-dap"
+binary = "/usr/bin/gdb"
+args = ["-q", "-i=dap"]
+version_probe = ["--version"]
+expect_version = "RECORD-ON-TARGET-MACHINE"
+languages = ["c"]
+extensions = ["c"]
+
+# SCIP: scip_index runs the indexer at the discovered project
+# root (root_markers, presence only) and parses index.scip with
+# the bridge's own bounded protobuf reader; scip_query answers
+# symbol lookups from that index.
+[[scip]]
+id = "example-scip"
+binary = "/home/phaedrus/.local/bin/scip-python"
+version_probe = ["--version"]
+expect_version = "RECORD-ON-TARGET-MACHINE"
+languages = ["python"]
+extensions = ["py"]
+command = ["/home/phaedrus/.local/bin/scip-python", "index", "."]
+root_markers = ["pyproject.toml"]

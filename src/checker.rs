@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use crate::checker_glslang::{self, KnownSource, ParseInput};
-use crate::config::{CheckerEntry, sha256_hex};
+use crate::config::{CheckerEntry, CheckerKind, CheckerParser, sha256_hex};
 use crate::errors::{BridgeError, BridgeResult, io_error};
 use crate::session::{VersionProbeFailure, run_version_probe};
 use crate::shaping::{Diagnostic, path_to_uri};
@@ -308,7 +308,14 @@ impl CheckerManager {
             });
         }
         let version = self.tool_version(entry)?;
-        let stage = checker_glslang::derive_stage(entry, target)?;
+        let stage = if entry.parser == CheckerParser::GlslangValidator1 {
+            checker_glslang::derive_stage(entry, target)?
+        } else {
+            // The linter profiles have no stage axis; the run key
+            // carries the empty stage (and linter runs are never
+            // cache-served: their key is never dependency-complete).
+            String::new()
+        };
         let project_root = discover_project_root(entry, workspace, target);
         let input_sha256 = sha256_hex(bytes);
         let key = DocKey {
@@ -708,6 +715,25 @@ impl CheckerManager {
                 detail: format!("checker process died by signal ({status})"),
             }));
         };
+        if entry.kind == CheckerKind::Linter && !entry.exit_codes.contains(&exit_code) {
+            return finish(Err(BridgeError::CheckerFailed {
+                checker: entry.id.clone(),
+                detail: format!(
+                    "linter exited {exit_code}, outside the stanza's exit_codes {:?}",
+                    entry.exit_codes
+                ),
+            }));
+        }
+        let stdout_bytes = captured.lock().unwrap().clone();
+        let stdout = match String::from_utf8(stdout_bytes) {
+            Ok(text) => text,
+            Err(_) => {
+                return finish(Err(BridgeError::CheckerOutputInvalid {
+                    checker: entry.id.clone(),
+                    detail: "checker stdout is not valid UTF-8".to_string(),
+                }));
+            }
+        };
         let stderr_bytes = captured_err.lock().unwrap().clone();
         let stderr = match String::from_utf8(stderr_bytes) {
             Ok(text) => text,
@@ -723,11 +749,12 @@ impl CheckerManager {
         // failed compile may write none — the run's own answer
         // still stands, but the entry is marked incomplete and is
         // never served from the cache.
-        let mut dependencies_complete = true;
+        let mut dependencies_complete =
+            entry.parser == CheckerParser::GlslangValidator1;
         let mut known_sources: Vec<KnownSource> = Vec::new();
         let mut key_dependencies: Vec<(PathBuf, String)> = Vec::new();
         let mut record_dependencies: Vec<String> = Vec::new();
-        if depfile_path.exists() {
+        if entry.parser == CheckerParser::GlslangValidator1 && depfile_path.exists() {
             let depfile_text = std::fs::read_to_string(&depfile_path).unwrap_or_default();
             let dep_paths = checker_glslang::parse_depfile(&depfile_text);
             if dep_paths.len() > MAX_DEPENDENCY_FILES {
@@ -779,7 +806,12 @@ impl CheckerManager {
         // must canonicalize inside the workspace and be readable;
         // anything else stays unknown and the parser invalidates
         // the run, per the escape discipline.
-        for named in checker_glslang::output_named_sources(&stderr) {
+        let named_sources = if entry.parser == CheckerParser::GlslangValidator1 {
+            checker_glslang::output_named_sources(&stderr)
+        } else {
+            Vec::new()
+        };
+        for named in named_sources {
             if known_sources
                 .iter()
                 .any(|s| s.token == named.to_string_lossy())
@@ -800,17 +832,33 @@ impl CheckerManager {
             });
         }
 
-        let diagnostics = match checker_glslang::parse_run(&ParseInput {
-            checker_id: &entry.id,
-            target_uri: &path_to_uri(target),
-            target_bytes: bytes,
-            sources: &known_sources,
-            exit_code,
-            stderr: &stderr,
-            max_diagnostics: entry.max_diagnostics,
-        }) {
-            Ok(diagnostics) => diagnostics,
-            Err(error) => return finish(Err(error)),
+        let diagnostics = match entry.parser {
+            CheckerParser::GlslangValidator1 => match checker_glslang::parse_run(&ParseInput {
+                checker_id: &entry.id,
+                target_uri: &path_to_uri(target),
+                target_bytes: bytes,
+                sources: &known_sources,
+                exit_code,
+                stderr: &stderr,
+                max_diagnostics: entry.max_diagnostics,
+            }) {
+                Ok(diagnostics) => diagnostics,
+                Err(error) => return finish(Err(error)),
+            },
+            CheckerParser::Gcc1 | CheckerParser::LintJson1 => {
+                match crate::linter::parse(
+                    entry,
+                    workspace,
+                    &project_root,
+                    target,
+                    bytes,
+                    &stdout,
+                    &stderr,
+                ) {
+                    Ok(diagnostics) => diagnostics,
+                    Err(error) => return finish(Err(error)),
+                }
+            }
         };
         let record = RunRecord {
             run_id,

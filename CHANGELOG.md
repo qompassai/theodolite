@@ -1,6 +1,39 @@
 # Changelog
 ## Unreleased
 
+## 0.5.0 - 2026-12-28
+
+- **Bridge expansion: formatter, linter, DAP, and SCIP arms.**
+  Four new stanza kinds (`[[formatter]]`, `[[linter]]`, `[[dap]]`,
+  `[[scip]]`) registered as config data in the one shared id
+  namespace, and four new tools (`format_document`, `dap_run`,
+  `scip_index`, `scip_query`) — surface 15 -> 19. Linters desugar
+  into the checker machinery (existing `diagnostics` tool,
+  cross-check authority) with two new native parser profiles,
+  `gcc-1` and `lint-json-1`, beside `glslang-validator-1`.
+  Formatters return text as data (the bridge never writes the
+  caller's file); DAP runs are bounded scripted runs to the first
+  stopped event (launch/attach responses are collected deferred —
+  gdb-class adapters answer launch only after configurationDone;
+  TCP adapters listen and the bridge connects as client); SCIP
+  indexes are parsed by a bounded in-bridge protobuf reader (no
+  new dependency). Tool specifics derive from the Owner's diver
+  Neovim config; each stanza was admitted to the live config by
+  its own same-session planted control (26 formatters by
+  byte-parity against the tool's direct run, 6 linters
+  clean-plant-clean, 5 DAP adapters stopped at planted
+  breakpoints, 5 SCIP indexers with planted symbols found).
+  Account: hatch
+  `~/workspace/theodolite-bridge-expansion-20261228/ACCOUNT.md`.
+- **publishDiagnostics URI rebase.** A server publishing under a
+  root-relative `file://` URI (the bacon-ls locations shape) is
+  rebased onto the session's workspace root when the rebased
+  file exists, so the accumulation keys match the document's
+  real URI; external paths keep their URI. (Adjacent to the
+  M-10-class lumen zero: reproduced 2026-12-28 — member-crate
+  plants in lumen's 34-member workspace never arrive through
+  bacon-ls's default job scope at all; see the account.)
+
 - Fleet shape cure (2026-12-11): agent card invocation now names the installed member `/opt/theodolite/bin/theodolite` (was `~/.local/bin/theodolite`). No code change.
 
 ## 0.4.0 - 2026-12-09

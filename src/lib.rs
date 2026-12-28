@@ -17,6 +17,10 @@
 
 pub mod app;
 pub mod checker;
+pub mod dap;
+pub mod formatter;
+pub mod linter;
+pub mod scip;
 pub mod checker_glslang;
 pub mod config;
 pub mod edits;

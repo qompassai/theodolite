@@ -4888,3 +4888,491 @@ language_ids = { cairo = "cairo" }
 readiness = "first-response"
 diagnostics_owner = true
 env = { PATH = "/home/phaedrus/.local/share/theodolite/scarb/root/bin:/usr/local/bin:/usr/bin:/bin", TMPDIR = "/home/phaedrus/.local/share/theodolite/tmp", SCARB = "/home/phaedrus/.local/share/theodolite/scarb/root/bin/scarb" }
+
+# --- Bridge expansion arms (2026-12-28): formatters, linters,
+# DAP adapters and SCIP indexers admitted per-stanza by live
+# planted-control gates through the built bridge (formatter
+# byte-parity vs the tool direct run; linter clean-plant-clean;
+# DAP stop at a planted breakpoint; SCIP planted symbol found
+# in the produced index). Account: hatch
+# ~/workspace/theodolite-bridge-expansion-20261228/ACCOUNT.md
+[[formatter]]
+id = "shfmt"
+binary = "/usr/bin/shfmt"
+version_probe = ["--version"]
+expect_version = "v3.14.1"
+languages = ["sh", "bash"]
+extensions = ["sh", "bash"]
+mode = "stdin"
+command = ["/usr/bin/shfmt"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "stylua"
+binary = "/usr/bin/stylua"
+version_probe = ["--version"]
+expect_version = "stylua 2.7.0"
+languages = ["lua"]
+extensions = ["lua"]
+mode = "stdin"
+command = ["/usr/bin/stylua", "-"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "clang-format"
+binary = "/usr/bin/clang-format"
+version_probe = ["--version"]
+expect_version = "clang-format version 23.1.7"
+languages = ["c", "cpp", "cuda", "java"]
+extensions = ["c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx", "cu", "cuh", "java"]
+mode = "stdin"
+command = ["/usr/bin/clang-format", "--assume-filename={path}"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "jq"
+binary = "/usr/bin/jq"
+version_probe = ["--version"]
+expect_version = "jq-1.8.2"
+languages = ["json"]
+extensions = ["json"]
+mode = "stdin"
+command = ["/usr/bin/jq", "."]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "gofmt"
+binary = "/home/phaedrus/.local/share/theodolite/bin/gofmt-fmt"
+version_probe = ["--version"]
+expect_version = "go version go1.27.5-X:nodwarf5 linux/amd64"
+languages = ["go"]
+extensions = ["go"]
+mode = "stdin"
+command = ["/home/phaedrus/.local/share/theodolite/bin/gofmt-fmt"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "gofumpt"
+binary = "/usr/bin/gofumpt"
+version_probe = ["--version"]
+expect_version = "(devel) (go1.26.4-X:nodwarf5)"
+languages = ["go"]
+extensions = ["go"]
+mode = "stdin"
+command = ["/usr/bin/gofumpt"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "goimports"
+binary = "/home/phaedrus/.local/share/theodolite/bin/goimports-fmt"
+version_probe = ["--version"]
+expect_version = "go version go1.27.5-X:nodwarf5 linux/amd64"
+languages = ["go"]
+extensions = ["go"]
+mode = "stdin"
+command = ["/home/phaedrus/.local/share/theodolite/bin/goimports-fmt"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "rustfmt"
+binary = "/usr/bin/rustfmt"
+version_probe = ["--version"]
+expect_version = "rustfmt 1.12.0"
+languages = ["rust"]
+extensions = ["rs"]
+mode = "stdin"
+command = ["/usr/bin/rustfmt"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "taplo-fmt"
+binary = "/usr/bin/taplo"
+version_probe = ["--version"]
+expect_version = "taplo 0.10.0"
+languages = ["toml"]
+extensions = ["toml"]
+mode = "stdin"
+command = ["/usr/bin/taplo", "format", "-"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "black"
+binary = "/usr/bin/black"
+version_probe = ["--version"]
+expect_version = "black, 26.12.0 (compiled: no)\nPython (CPython) 3.14.10"
+languages = ["python"]
+extensions = ["py", "pyi"]
+mode = "stdin"
+command = ["/usr/bin/black", "-", "--quiet"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "deno-fmt"
+binary = "/usr/bin/deno"
+version_probe = ["--version"]
+expect_version = "deno 2.9.10 (stable, release, x86_64-unknown-linux-gnu)\nv8 15.8.62.23-rusty\ntypescript 6.0.3"
+languages = ["typescript", "javascript"]
+extensions = ["ts", "tsx", "js", "jsx"]
+mode = "stdin"
+command = ["/usr/bin/deno", "fmt", "--ext", "ts", "-"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "gdformat"
+binary = "/home/phaedrus/.local/bin/gdformat"
+version_probe = ["--version"]
+expect_version = "gdformat 4.5.0"
+languages = ["gdscript"]
+extensions = ["gd"]
+mode = "stdin"
+command = ["/home/phaedrus/.local/bin/gdformat", "-"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "dfmt"
+binary = "/usr/bin/dfmt"
+version_probe = ["--version"]
+expect_version = "v0.15.2"
+languages = ["d"]
+extensions = ["d"]
+mode = "stdin"
+command = ["/usr/bin/dfmt"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "gleam-format"
+binary = "/usr/bin/gleam"
+version_probe = ["--version"]
+expect_version = "gleam 1.19.2"
+languages = ["gleam"]
+extensions = ["gleam"]
+mode = "stdin"
+command = ["/usr/bin/gleam", "format", "--stdin"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "mix-format"
+binary = "/usr/bin/mix"
+version_probe = ["--version"]
+expect_version = "Erlang/OTP 29 [erts-17.1.4] [source] [64-bit] [smp:16:16] [ds:16:16:10] [async-threads:1] [jit:ns]\n\nMix 1.20.4 (compiled with Erlang/OTP 29)"
+languages = ["elixir", "eelixir", "heex"]
+extensions = ["ex", "exs", "heex", "eex"]
+mode = "tempfile"
+output = "file"
+command = ["/usr/bin/mix", "format", "{path}"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "fish_indent"
+binary = "/usr/bin/fish_indent"
+version_probe = ["--version"]
+expect_version = "fish_indent, version 4.10.0"
+languages = ["fish"]
+extensions = ["fish"]
+mode = "stdin"
+command = ["/usr/bin/fish_indent"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "bean-format"
+binary = "/home/phaedrus/.local/bin/bean-format"
+version_probe = ["--version"]
+expect_version = "Beancount 3.2.3"
+languages = ["beancount"]
+extensions = ["beancount"]
+mode = "stdin"
+command = ["/home/phaedrus/.local/bin/bean-format", "-"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "fnlfmt"
+binary = "/usr/bin/fnlfmt"
+version_probe = ["--version"]
+expect_version = "fnlfmt version 0.4.0"
+languages = ["fennel"]
+extensions = ["fnl"]
+mode = "stdin"
+command = ["/usr/bin/fnlfmt", "-"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "just-fmt"
+binary = "/home/phaedrus/.cargo/bin/just"
+version_probe = ["--version"]
+expect_version = "just 1.58.0"
+languages = ["just"]
+extensions = ["justfile"]
+mode = "tempfile"
+output = "file"
+command = ["/home/phaedrus/.cargo/bin/just", "--fmt", "--justfile", "{path}"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "ktlint"
+binary = "/usr/bin/ktlint"
+version_probe = ["--version"]
+expect_version = "ktlint version 2.0.0"
+languages = ["kotlin"]
+extensions = ["kt", "kts"]
+mode = "stdin"
+command = ["/usr/bin/ktlint", "--stdin", "-F", "--log-level=none"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "mdformat"
+binary = "/usr/bin/mdformat"
+version_probe = ["--version"]
+expect_version = "mdformat 1.0.0 (mdformat_tables 1.0.0)"
+languages = ["markdown"]
+extensions = ["md", "markdown"]
+mode = "stdin"
+command = ["/usr/bin/mdformat", "-"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "nomad-fmt"
+binary = "/usr/bin/nomad"
+version_probe = ["--version"]
+expect_version = "Nomad v2.1.1"
+languages = ["nomad"]
+extensions = ["nomad"]
+mode = "stdin"
+command = ["/usr/bin/nomad", "fmt", "-"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "yamlfmt"
+binary = "/usr/bin/yamlfmt"
+version_probe = ["--version"]
+expect_version = "yamlfmt (devel)"
+languages = ["yaml"]
+extensions = ["yaml", "yml"]
+mode = "stdin"
+command = ["/usr/bin/yamlfmt", "-"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "typstyle"
+binary = "/usr/bin/typstyle"
+version_probe = ["--version"]
+expect_version = "typstyle \nVersion:             0.15.4\nBuild Timestamp:     2026-12-07T07:03:30.000000000Z\nBuild Git Describe:  v0.15.4\nCommit SHA:          87cb3d09ee167c520790ae90e929c35cfd918908\nCommit Date:         None\nCommit Branch:       None\nCargo Target Triple: x86_64-unknown-linux-gnu"
+languages = ["typst"]
+extensions = ["typ"]
+mode = "stdin"
+command = ["/usr/bin/typstyle"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "qmlformat"
+binary = "/usr/bin/qmlformat"
+version_probe = ["--version"]
+expect_version = "qmlformat 1.0"
+languages = ["qml"]
+extensions = ["qml"]
+mode = "tempfile"
+output = "file"
+command = ["/usr/bin/qmlformat", "-i", "{path}"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[formatter]]
+id = "csharpier"
+binary = "/home/phaedrus/.local/bin/csharpier"
+version_probe = ["--version"]
+expect_version = "1.4.3"
+languages = ["csharp"]
+extensions = ["cs"]
+mode = "stdin"
+command = ["/home/phaedrus/.local/bin/csharpier", "format", "--write-stdout"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
+[[linter]]
+id = "pycodestyle"
+binary = "/usr/bin/pycodestyle"
+version_probe = ["--version"]
+expect_version = "2.15.0"
+languages = ["python"]
+extensions = ["py"]
+parser = "gcc-1"
+command = ["/usr/bin/pycodestyle", "-"]
+root_markers = ["Cargo.toml", "pyproject.toml", ".git"]
+
+[[linter]]
+id = "mypy"
+binary = "/usr/bin/mypy"
+version_probe = ["--version"]
+expect_version = "mypy 2.4.0 (compiled: no)"
+languages = ["python"]
+extensions = ["py"]
+parser = "gcc-1"
+command = ["/usr/bin/mypy", "--show-column-numbers", "--no-color-output", "--no-pretty", "--no-error-summary", "{path}"]
+root_markers = ["Cargo.toml", "pyproject.toml", ".git"]
+stream = "both"
+
+[[linter]]
+id = "pylint"
+binary = "/usr/bin/pylint"
+version_probe = ["--version"]
+expect_version = "pylint 4.2.1\nastroid 4.4.2\nPython 3.14.10 (main, Nov  4 2026, 18:21:50) [GCC 16.2.1 20260810]"
+languages = ["python"]
+extensions = ["py"]
+parser = "lint-json-1"
+command = ["/usr/bin/pylint", "-f", "json", "--from-stdin", "{path}"]
+root_markers = ["Cargo.toml", "pyproject.toml", ".git"]
+exit_codes = [0, 1, 2, 3, 4, 5, 6, 7]
+json_line = "line"
+json_column = "column"
+json_severity = "type"
+json_message = "message"
+json_code = "symbol"
+json_path = "path"
+json_severity_map = { fatal = 1, error = 1, warning = 2, refactor = 3, convention = 4, informational = 3 }
+
+[[linter]]
+id = "bandit"
+binary = "/usr/bin/bandit"
+version_probe = ["--version"]
+expect_version = "bandit 1.9.4\n  python version = 3.14.10 (main, Nov  4 2026, 18:21:50) [GCC 16.2.1 20260810]"
+languages = ["python"]
+extensions = ["py"]
+parser = "lint-json-1"
+command = ["/usr/bin/bandit", "-f", "json", "{path}"]
+root_markers = ["Cargo.toml", "pyproject.toml", ".git"]
+json_root = "results"
+json_line = "line_number"
+json_column = "col_offset"
+json_column_base = 0
+json_severity = "issue_severity"
+json_message = "issue_text"
+json_code = "test_id"
+json_path = "filename"
+json_severity_map = { HIGH = 1, MEDIUM = 2, LOW = 3 }
+
+[[linter]]
+id = "vint"
+binary = "/usr/bin/vint"
+version_probe = ["--version"]
+expect_version = "0.3.21"
+languages = ["vim"]
+extensions = ["vim"]
+parser = "gcc-1"
+command = ["/usr/bin/vint", "--enable-neovim", "{path}"]
+root_markers = ["Cargo.toml", "pyproject.toml", ".git"]
+
+[[linter]]
+id = "cython-lint"
+binary = "/usr/bin/cython-lint"
+version_probe = ["--version"]
+expect_version = "0.22.1"
+languages = ["cython"]
+extensions = ["pyx"]
+parser = "gcc-1"
+command = ["/usr/bin/cython-lint", "--max-line-length", "100", "--no-pycodestyle", "{path}"]
+root_markers = ["Cargo.toml", "pyproject.toml", ".git"]
+
+[[dap]]
+id = "gdb-dap"
+binary = "/usr/bin/gdb"
+args = ["-q", "-i=dap"]
+version_probe = ["--version"]
+expect_version = "GNU gdb (GDB) 18.1\nCopyright (C) 2026 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <http://gnu.org/licenses/gpl.html>\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law."
+languages = ["c", "cpp", "rust"]
+extensions = ["c", "h", "cpp", "rs"]
+timeout_ms = 60000
+
+[[dap]]
+id = "lldb-dap"
+binary = "/usr/bin/lldb-dap"
+args = []
+version_probe = ["--version"]
+expect_version = "lldb-dap: LLVM (http://llvm.org/):\n  LLVM version 23.1.7\n  Optimized build.\nliblldb: lldb version 23.1.7"
+languages = ["c", "cpp", "rust"]
+extensions = ["c", "h", "cpp", "rs"]
+timeout_ms = 60000
+
+[[dap]]
+id = "codelldb"
+binary = "/home/phaedrus/.local/bin/codelldb"
+args = ["--port", "{port}"]
+version_probe = ["--version"]
+expect_version = "codelldb"
+languages = ["c", "cpp", "rust"]
+extensions = ["c", "h", "cpp", "rs"]
+timeout_ms = 60000
+transport = "tcp"
+
+[[dap]]
+id = "debugpy"
+binary = "/usr/bin/python3"
+args = ["-m", "debugpy.adapter"]
+version_probe = ["-c", "import debugpy; print(debugpy.__version__)"]
+expect_version = "1.8.23+0.gb09d0bd4.dirty"
+languages = ["python"]
+extensions = ["py"]
+timeout_ms = 60000
+
+[[dap]]
+id = "dlv-dap"
+binary = "/home/phaedrus/.local/share/theodolite/bin/dlv-dap"
+args = ["{port}"]
+version_probe = ["--version"]
+expect_version = "Delve Debugger\nVersion: 1.27.1\nBuild: $Id: 38e5cb2261db4e94a735fecc8bc5ccdc1226f2ef $"
+languages = ["go"]
+extensions = ["go"]
+timeout_ms = 180000
+transport = "tcp"
+
+[[scip]]
+id = "scip-python"
+binary = "/home/phaedrus/.local/bin/scip-python"
+version_probe = ["--version"]
+expect_version = "0.6.8"
+languages = ["python"]
+extensions = ["py"]
+command = ["/home/phaedrus/.local/bin/scip-python", "index", "."]
+root_markers = ["pyproject.toml"]
+timeout_ms = 120000
+
+[[scip]]
+id = "rust-analyzer-scip"
+binary = "/usr/bin/rust-analyzer"
+version_probe = ["--version"]
+expect_version = "rust-analyzer 2026-12-21 (93f48034d8 2026-12-20)"
+languages = ["rust"]
+extensions = ["rs"]
+command = ["/usr/bin/rust-analyzer", "scip", "."]
+root_markers = ["Cargo.toml"]
+timeout_ms = 300000
+
+[[scip]]
+id = "scip-typescript"
+binary = "/home/phaedrus/.local/bin/scip-typescript"
+version_probe = ["--version"]
+expect_version = "0.6.2"
+languages = ["typescript", "javascript"]
+extensions = ["ts", "js"]
+command = ["/home/phaedrus/.local/bin/scip-typescript", "index", "--pnpm-workspaces", "--infer-tsconfig"]
+root_markers = ["package.json"]
+timeout_ms = 180000
+
+[[scip]]
+id = "scip-go"
+binary = "/home/phaedrus/.local/bin/scip-go"
+version_probe = ["--version"]
+expect_version = "0.2.7"
+languages = ["go"]
+extensions = ["go"]
+command = ["/home/phaedrus/.local/bin/scip-go"]
+root_markers = ["go.mod"]
+timeout_ms = 180000
+
+[[scip]]
+id = "scip-clang"
+binary = "/home/phaedrus/.local/bin/scip-clang"
+version_probe = ["--version"]
+expect_version = "scip-clang 0.4.0\nBased on Clang/LLVM 2078da43e25a4623cab2d0d60decddf709aaea28"
+languages = ["c", "cpp"]
+extensions = ["c", "h", "cpp"]
+command = ["/home/phaedrus/.local/bin/scip-clang", "--compdb-path=compile_commands.json"]
+root_markers = ["compile_commands.json"]
+timeout_ms = 120000
+

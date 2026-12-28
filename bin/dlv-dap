@@ -1,0 +1,12 @@
+#!/usr/bin/env python3
+"""dlv-dap 1.0.0 -- theodolite DAP wrapper.
+
+Delve's DAP server takes its listen address glued
+(--listen=127.0.0.1:PORT); the bridge's {port} placeholder is
+whole-element only, so the wrapper takes the allocated port as
+argv[1] and execs dlv dap with it. The probe answers with
+`dlv version` verbatim."""
+import os, sys
+if sys.argv[1:] == ["--version"]:
+    os.execv("/usr/bin/dlv", ["dlv", "version"])
+os.execv("/usr/bin/dlv", ["dlv", "dap", "--listen=127.0.0.1:" + sys.argv[1]])

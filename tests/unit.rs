@@ -945,7 +945,7 @@ fn checker_bound_and_marker_violations_are_rejected() {
 fn deployed_bridge_toml_shape_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/deployed-bridge.toml");
     let config = Config::load(&path).expect("deployed bridge.toml shape loads");
-    assert_eq!(config.servers.len(), 103);
+    assert_eq!(config.servers.len(), 113);
     let checker_ids: Vec<&str> = config.checkers.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
         checker_ids,
@@ -972,8 +972,22 @@ fn deployed_bridge_toml_shape_loads() {
             "gdlint-check",
             "sf-code-analyzer-check",
             "firestore-rules-check",
+            // Bridge-expansion linters (2026-12-28): [[linter]]
+            // stanzas validate into the checker machinery, so
+            // they appear in this list after the 22 checkers.
+            "pycodestyle",
+            "mypy",
+            "pylint",
+            "bandit",
+            "vint",
+            "cython-lint",
         ]
     );
+    // Bridge-expansion arms (2026-12-28), each stanza admitted
+    // by its own live planted-control gate.
+    assert_eq!(config.formatters.len(), 26);
+    assert_eq!(config.daps.len(), 5);
+    assert_eq!(config.scips.len(), 5);
     let gdshader = config
         .server_by_id("gdshader-lsp")
         .expect("gdshader stanza present");

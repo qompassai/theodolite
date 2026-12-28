@@ -1114,7 +1114,11 @@ fn mutation_tools_are_absent_and_unregistered() {
             "completion",
             "formatting",
             "rename_preview",
-            "session_restart"
+            "session_restart",
+            "format_document",
+            "dap_run",
+            "scip_index",
+            "scip_query"
         ]
     );
     for forbidden in [
@@ -1412,7 +1416,7 @@ fn mutation_tools_register_only_for_an_allowlisted_identity() {
     // No handshake identity at all: fail closed, no mutation tools.
     let mut bridge = Bridge::spawn(&config);
     let names = listed_tool_names(&mut bridge);
-    assert_eq!(names.len(), 15, "{names:?}");
+    assert_eq!(names.len(), 19, "{names:?}");
     assert!(!names.iter().any(|n| n == "code_action_apply"));
     let (is_error, result) = bridge.call_tool(
         "code_action_apply",
@@ -1426,13 +1430,13 @@ fn mutation_tools_register_only_for_an_allowlisted_identity() {
     // A named but non-allowlisted client: same absence.
     let mut bridge = Bridge::spawn_as(&config, Some("mallory"));
     let names = listed_tool_names(&mut bridge);
-    assert_eq!(names.len(), 15, "{names:?}");
+    assert_eq!(names.len(), 19, "{names:?}");
     bridge.shutdown();
     // The allowlisted client: both mutation tools register, and the
     // session transcript records the registration decision inputs.
     let mut bridge = Bridge::spawn_as(&config, Some("alice"));
     let names = listed_tool_names(&mut bridge);
-    assert_eq!(names.len(), 17, "{names:?}");
+    assert_eq!(names.len(), 21, "{names:?}");
     assert!(names.iter().any(|n| n == "code_action_apply"));
     assert!(names.iter().any(|n| n == "rename_apply"));
     let _ = bridge.call_tool("hover", hover_args(&ws));

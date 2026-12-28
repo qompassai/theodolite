@@ -195,7 +195,7 @@ fn legacy_contact_is_refused_and_the_server_survives() {
     let list_frame = by_id(&frames, 6);
     assert_eq!(
         list_frame["result"]["tools"].as_array().map(Vec::len),
-        Some(15)
+        Some(19)
     );
     bridge.shutdown();
 }
@@ -254,7 +254,7 @@ fn adversarial_frames_keep_the_framing_contract() {
         by_id(&frames, 9)["result"]["tools"]
             .as_array()
             .map(Vec::len),
-        Some(15)
+        Some(19)
     );
     bridge.shutdown();
 }
@@ -300,7 +300,7 @@ fn mutation_registration_follows_meta_identity() {
         by_id(&frames, 1)["result"]["tools"]
             .as_array()
             .map(Vec::len),
-        Some(17)
+        Some(21)
     );
     // Any other identity: absent, exactly as under the legacy
     // handshake.
@@ -308,7 +308,7 @@ fn mutation_registration_follows_meta_identity() {
         by_id(&frames, 2)["result"]["tools"]
             .as_array()
             .map(Vec::len),
-        Some(15)
+        Some(19)
     );
     bridge.shutdown();
 }
@@ -335,7 +335,7 @@ fn stock_modern_initialize_opens_a_working_session() {
     let list_frame = by_id(&frames, 2);
     assert_eq!(
         list_frame["result"]["tools"].as_array().map(Vec::len),
-        Some(15)
+        Some(19)
     );
     let discover_frame = by_id(&frames, 3);
     assert_eq!(

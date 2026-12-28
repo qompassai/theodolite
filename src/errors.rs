@@ -100,6 +100,60 @@ pub enum BridgeError {
     /// A checker tool exited in a way the profile cannot map to
     /// diagnostics (unexpected status, signal death) (design §7).
     CheckerFailed { checker: String, detail: String },
+    /// A formatter/DAP/SCIP arm binary is missing, not executable,
+    /// or its version probe could not run at all. `arm` is the arm
+    /// word ("formatter" / "dap" / "scip"); `id` is the stanza id.
+    ArmUnavailable {
+        arm: &'static str,
+        id: String,
+        detail: String,
+    },
+    /// An arm's probed version differs from the pinned config
+    /// string; modelled on `CheckerVersionMismatch`.
+    ArmVersionMismatch {
+        arm: &'static str,
+        id: String,
+        expected: String,
+        actual: String,
+    },
+    /// An arm run exceeded its configured deadline; the child was
+    /// killed by PID and its output discarded.
+    ArmTimeout {
+        arm: &'static str,
+        id: String,
+        timeout_ms: u64,
+    },
+    /// An arm tool exited in a way the arm cannot map to a result
+    /// (unexpected status, signal death, missing output artefact).
+    ArmFailed {
+        arm: &'static str,
+        id: String,
+        detail: String,
+    },
+    /// An arm run's output did not match the arm's grammar or was
+    /// not valid UTF-8 / wire format; the whole run is discarded,
+    /// never approximated.
+    ArmOutputInvalid {
+        arm: &'static str,
+        id: String,
+        detail: String,
+    },
+    /// An arm run's captured output crossed its configured bound;
+    /// the run was killed or refused whole, never truncated into a
+    /// plausible subset.
+    ArmOutputTooLarge {
+        arm: &'static str,
+        id: String,
+        detail: String,
+    },
+    /// The input exceeds the arm stanza's `max_input_bytes`;
+    /// refused before spawn, the tool never ran.
+    ArmInputTooLarge {
+        arm: &'static str,
+        id: String,
+        size: u64,
+        limit: u64,
+    },
 }
 
 impl BridgeError {
@@ -131,6 +185,13 @@ impl BridgeError {
             BridgeError::CheckerStageUnknown { .. } => "CheckerStageUnknown",
             BridgeError::CheckerProjectRoot { .. } => "CheckerProjectRoot",
             BridgeError::CheckerFailed { .. } => "CheckerFailed",
+            BridgeError::ArmUnavailable { .. } => "ArmUnavailable",
+            BridgeError::ArmVersionMismatch { .. } => "ArmVersionMismatch",
+            BridgeError::ArmTimeout { .. } => "ArmTimeout",
+            BridgeError::ArmFailed { .. } => "ArmFailed",
+            BridgeError::ArmOutputInvalid { .. } => "ArmOutputInvalid",
+            BridgeError::ArmOutputTooLarge { .. } => "ArmOutputTooLarge",
+            BridgeError::ArmInputTooLarge { .. } => "ArmInputTooLarge",
         }
     }
 
@@ -197,6 +258,74 @@ impl BridgeError {
                 "timeout_ms".to_string(),
                 serde_json::Value::Number((*timeout_ms).into()),
             );
+        }
+        match self {
+            BridgeError::ArmUnavailable { arm, id, .. }
+            | BridgeError::ArmFailed { arm, id, .. }
+            | BridgeError::ArmOutputInvalid { arm, id, .. }
+            | BridgeError::ArmOutputTooLarge { arm, id, .. } => {
+                fields.insert(
+                    "arm".to_string(),
+                    serde_json::Value::String((*arm).to_string()),
+                );
+                fields.insert("id".to_string(), serde_json::Value::String(id.clone()));
+            }
+            BridgeError::ArmVersionMismatch {
+                arm,
+                id,
+                expected,
+                actual,
+            } => {
+                fields.insert(
+                    "arm".to_string(),
+                    serde_json::Value::String((*arm).to_string()),
+                );
+                fields.insert("id".to_string(), serde_json::Value::String(id.clone()));
+                fields.insert(
+                    "expected".to_string(),
+                    serde_json::Value::String(expected.clone()),
+                );
+                fields.insert(
+                    "actual".to_string(),
+                    serde_json::Value::String(actual.clone()),
+                );
+            }
+            BridgeError::ArmTimeout {
+                arm,
+                id,
+                timeout_ms,
+            } => {
+                fields.insert(
+                    "arm".to_string(),
+                    serde_json::Value::String((*arm).to_string()),
+                );
+                fields.insert("id".to_string(), serde_json::Value::String(id.clone()));
+                fields.insert(
+                    "timeout_ms".to_string(),
+                    serde_json::Value::Number((*timeout_ms).into()),
+                );
+            }
+            BridgeError::ArmInputTooLarge {
+                arm,
+                id,
+                size,
+                limit,
+            } => {
+                fields.insert(
+                    "arm".to_string(),
+                    serde_json::Value::String((*arm).to_string()),
+                );
+                fields.insert("id".to_string(), serde_json::Value::String(id.clone()));
+                fields.insert(
+                    "size".to_string(),
+                    serde_json::Value::Number((*size).into()),
+                );
+                fields.insert(
+                    "limit".to_string(),
+                    serde_json::Value::Number((*limit).into()),
+                );
+            }
+            _ => {}
         }
         serde_json::Value::Object(fields)
     }
@@ -295,6 +424,44 @@ impl fmt::Display for BridgeError {
             BridgeError::CheckerFailed { checker, detail } => {
                 write!(f, "checker {checker} failed: {detail}")
             }
+            BridgeError::ArmUnavailable { arm, id, detail } => {
+                write!(f, "{arm} {id} unavailable: {detail}")
+            }
+            BridgeError::ArmVersionMismatch {
+                arm,
+                id,
+                expected,
+                actual,
+            } => write!(
+                f,
+                "{arm} {id} version mismatch: expected {expected:?}, probed {actual:?}"
+            ),
+            BridgeError::ArmTimeout {
+                arm,
+                id,
+                timeout_ms,
+            } => write!(
+                f,
+                "{arm} {id} timed out after {timeout_ms} ms; output discarded"
+            ),
+            BridgeError::ArmFailed { arm, id, detail } => {
+                write!(f, "{arm} {id} failed: {detail}")
+            }
+            BridgeError::ArmOutputInvalid { arm, id, detail } => {
+                write!(f, "{arm} {id} output invalid: {detail}")
+            }
+            BridgeError::ArmOutputTooLarge { arm, id, detail } => {
+                write!(f, "{arm} {id} output too large: {detail}")
+            }
+            BridgeError::ArmInputTooLarge {
+                arm,
+                id,
+                size,
+                limit,
+            } => write!(
+                f,
+                "{arm} {id} input too large: {size} bytes exceeds the {limit}-byte limit"
+            ),
         }
     }
 }

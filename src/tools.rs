@@ -28,7 +28,7 @@
 
 use std::sync::Arc;
 
-use crate::config::{CheckerAuthority, CheckerEntry, Config, Readiness};
+use crate::config::{CheckerAuthority, CheckerEntry, Config, Readiness, sha256_hex};
 use crate::edits::{FileEdits, render_file_list, shape_workspace_edit, total_edits};
 use crate::errors::{BridgeError, BridgeResult, io_error};
 use crate::session::{Session, SessionManager, resolve_within, validate_workspace};
@@ -44,7 +44,7 @@ use crate::shaping::{
 /// mutation-class names are separate: they join this list only
 /// when the gate registers them for the connected client (P5
 /// item 2, `registered_tool_names`).
-pub const TOOL_NAMES: [&str; 15] = [
+pub const TOOL_NAMES: [&str; 19] = [
     "session_status",
     "diagnostics",
     "hover",
@@ -59,6 +59,10 @@ pub const TOOL_NAMES: [&str; 15] = [
     "completion",
     "formatting",
     "rename_preview",
+    "format_document",
+    "dap_run",
+    "scip_index",
+    "scip_query",
     "session_restart",
 ];
 
@@ -278,6 +282,57 @@ pub fn tool_definitions(config: &Config, client_identity: Option<&str>) -> serde
             serde_json::json!({"workspace": workspace, "server": server}),
             &["workspace", "server"],
         ),
+        tool(
+            "format_document",
+            "Format one document with a configured formatter entry (bridge-expansion \
+             arm). The formatted text comes back as data with both hashes and a \
+             `changed` flag; the bridge never writes the caller's file. Name the \
+             formatter by `server`, or omit it to resolve by file extension.",
+            serde_json::json!({
+                "workspace": workspace,
+                "server": {"type": "string", "description": "Configured formatter id; omit to resolve by the file's extension."},
+                "path": path
+            }),
+            &["workspace", "path"],
+        ),
+        tool(
+            "dap_run",
+            "One bounded, scripted debug run on a configured DAP adapter \
+             (bridge-expansion arm): initialize, launch/attach the given \
+             configuration (diver's configuration shape), set the given \
+             breakpoints, complete configuration, and report the first stop — \
+             reason, top frame, and the top frame's first-scope variables — as \
+             data. Not an interactive session: no stepping.",
+            serde_json::json!({
+                "workspace": workspace,
+                "server": server,
+                "configuration": {"type": "object", "description": "The launch/attach configuration object; its `request` field must be \"launch\" or \"attach\"."},
+                "breakpoints": {"type": "array", "description": "Optional: [{path, lines}] with 1-based lines, set before configuration completes.", "items": {"type": "object", "properties": {"path": path, "lines": {"type": "array", "items": {"type": "integer", "minimum": 1}}}, "required": ["path", "lines"], "additionalProperties": false}}
+            }),
+            &["workspace", "server", "configuration"],
+        ),
+        tool(
+            "scip_index",
+            "Run a configured SCIP indexer at the project root discovered from \
+             `path` (or the workspace) and report the produced index's counts \
+             (bridge-expansion arm). The parsed index is held by the bridge \
+             process for `scip_query`.",
+            serde_json::json!({"workspace": workspace, "server": server, "path": path}),
+            &["workspace", "server"],
+        ),
+        tool(
+            "scip_query",
+            "Look up symbols containing the given substring in the index this \
+             bridge process produced with `scip_index`, returning each matching \
+             symbol's definition sites (bridge-expansion arm).",
+            serde_json::json!({
+                "workspace": workspace,
+                "server": server,
+                "path": path,
+                "symbol": {"type": "string", "description": "Substring matched against full SCIP symbol strings."}
+            }),
+            &["workspace", "server", "symbol"],
+        ),
     ];
     if crate::gate::mutation_registered(config, client_identity) {
         tools.push(tool(
@@ -342,6 +397,37 @@ pub fn call_tool(
             ),
         });
     }
+    // Bridge-expansion arm ids serve only their own tools (plus
+    // `session_status`), on the checker preamble's pattern.
+    if name != "session_status"
+        && let Some(id) = arguments.get("server").and_then(|v| v.as_str())
+    {
+        let config = manager.config();
+        if config.formatter_by_id(id).is_some() && name != "format_document" {
+            return Err(BridgeError::UnsupportedMethod {
+                detail: format!(
+                    "formatter {id:?} serves format_document only; tool {name:?} is \
+                     not available for formatter entries"
+                ),
+            });
+        }
+        if config.dap_by_id(id).is_some() && name != "dap_run" {
+            return Err(BridgeError::UnsupportedMethod {
+                detail: format!(
+                    "dap adapter {id:?} serves dap_run only; tool {name:?} is not \
+                     available for dap entries"
+                ),
+            });
+        }
+        if config.scip_by_id(id).is_some() && !matches!(name, "scip_index" | "scip_query") {
+            return Err(BridgeError::UnsupportedMethod {
+                detail: format!(
+                    "scip indexer {id:?} serves scip_index and scip_query only; tool \
+                     {name:?} is not available for scip entries"
+                ),
+            });
+        }
+    }
     match name {
         "session_status" => tool_session_status(manager, arguments),
         "diagnostics" => tool_diagnostics(manager, arguments),
@@ -390,6 +476,10 @@ pub fn call_tool(
             }
             tool_rename_apply(manager, arguments)
         }
+        "format_document" => tool_format_document(manager, arguments),
+        "dap_run" => tool_dap_run(manager, arguments),
+        "scip_index" => tool_scip_index(manager, arguments),
+        "scip_query" => tool_scip_query(manager, arguments),
         "session_restart" => tool_session_restart(manager, arguments),
         other => Err(BridgeError::UnsupportedMethod {
             detail: format!("no tool named {other:?} is registered"),
@@ -577,7 +667,7 @@ fn checker_status_json(
     let runs_json: Vec<serde_json::Value> = runs.iter().map(|record| record.to_json()).collect();
     serde_json::json!({
         "server": entry.id,
-        "kind": "checker",
+        "kind": entry.kind.as_str(),
         "workspace": workspace.to_string_lossy(),
         "phase": if runs.is_empty() { "not_started" } else { "ran" },
         "bridge_version": env!("CARGO_PKG_VERSION"),
@@ -699,6 +789,54 @@ fn tool_session_status(
     if manager.config().server_by_id(&server_id).is_none() {
         if let Some(entry) = manager.config().checker_by_id(&server_id) {
             return Ok(checker_status_json(manager, entry, &workspace));
+        }
+        if let Some(entry) = manager.config().formatter_by_id(&server_id) {
+            let (version, runs) = manager.formatters().status_snapshot(&entry.id, &workspace);
+            return Ok(arm_status_json(
+                manager,
+                "formatter",
+                &entry.id,
+                &workspace,
+                version,
+                runs,
+                serde_json::json!({
+                    "mode": entry.mode.as_str(),
+                    "binary": entry.binary.to_string_lossy(),
+                    "expect_version": entry.expect_version,
+                }),
+            ));
+        }
+        if let Some(entry) = manager.config().dap_by_id(&server_id) {
+            let (version, runs) = manager.daps().status_snapshot(&entry.id, &workspace);
+            return Ok(arm_status_json(
+                manager,
+                "dap",
+                &entry.id,
+                &workspace,
+                version,
+                runs,
+                serde_json::json!({
+                    "transport": entry.transport.as_str(),
+                    "binary": entry.binary.to_string_lossy(),
+                    "expect_version": entry.expect_version,
+                }),
+            ));
+        }
+        if let Some(entry) = manager.config().scip_by_id(&server_id) {
+            let (version, runs) = manager.scips().status_snapshot(&entry.id, &workspace);
+            return Ok(arm_status_json(
+                manager,
+                "scip",
+                &entry.id,
+                &workspace,
+                version,
+                runs,
+                serde_json::json!({
+                    "index_file": entry.index_file,
+                    "binary": entry.binary.to_string_lossy(),
+                    "expect_version": entry.expect_version,
+                }),
+            ));
         }
         return Err(BridgeError::InvalidArgument {
             detail: format!("no configured server with id {server_id:?}"),
@@ -1819,4 +1957,316 @@ fn tool_session_restart(
     transcript["alive"] = serde_json::Value::Bool(alive);
     transcript["restarted"] = serde_json::Value::Bool(true);
     Ok(transcript)
+}
+
+/// The `session_status` shape for a bridge-expansion arm id: the
+/// checker shape's transcript discipline — pinned version,
+/// config hash, run records, no fabricated LSP phase — with the
+/// arm's own detail object under its kind key.
+fn arm_status_json(
+    manager: &SessionManager,
+    kind: &str,
+    id: &str,
+    workspace: &std::path::Path,
+    version: Option<String>,
+    runs: Vec<serde_json::Value>,
+    detail: serde_json::Value,
+) -> serde_json::Value {
+    let mut detail = detail;
+    detail["tool_version_actual"] =
+        version.map_or(serde_json::Value::Null, serde_json::Value::String);
+    let mut object = serde_json::Map::new();
+    object.insert("server".to_string(), serde_json::json!(id));
+    object.insert("kind".to_string(), serde_json::json!(kind));
+    object.insert(
+        "workspace".to_string(),
+        serde_json::json!(workspace.to_string_lossy()),
+    );
+    object.insert(
+        "phase".to_string(),
+        serde_json::json!(if runs.is_empty() { "not_started" } else { "ran" }),
+    );
+    object.insert(
+        "bridge_version".to_string(),
+        serde_json::json!(env!("CARGO_PKG_VERSION")),
+    );
+    object.insert(
+        "config_hash".to_string(),
+        serde_json::json!(manager.config().config_hash),
+    );
+    object.insert(kind.to_string(), detail);
+    object.insert("runs".to_string(), serde_json::Value::Array(runs));
+    serde_json::Value::Object(object)
+}
+
+/// The `format_document` tool (formatter arm): read the file
+/// under the stanza's input bound, run the formatter, and return
+/// the formatted text as data. The bridge never writes the
+/// caller's file.
+fn tool_format_document(
+    manager: &SessionManager,
+    arguments: &serde_json::Value,
+) -> BridgeResult<serde_json::Value> {
+    let workspace_raw = require_string(arguments, "workspace")?;
+    let workspace = validate_workspace(&workspace_raw)?;
+    let raw_path = require_string(arguments, "path")?;
+    let absolute = resolve_within(&workspace, &raw_path)?;
+    let entry = match arguments.get("server").and_then(|v| v.as_str()) {
+        Some(id) => manager
+            .config()
+            .formatter_by_id(id)
+            .cloned()
+            .ok_or_else(|| BridgeError::InvalidArgument {
+                detail: format!("no configured formatter with id {id:?}"),
+            })?,
+        None => {
+            let extension = absolute
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .unwrap_or("");
+            manager.config().formatter_for_extension(extension)?.clone()
+        }
+    };
+    let metadata =
+        std::fs::metadata(&absolute).map_err(|e| io_error("statting the format target", e))?;
+    if metadata.len() > entry.max_input_bytes {
+        return Err(BridgeError::ArmInputTooLarge {
+            arm: "formatter",
+            id: entry.id.clone(),
+            size: metadata.len(),
+            limit: entry.max_input_bytes,
+        });
+    }
+    let bytes =
+        std::fs::read(&absolute).map_err(|e| io_error("reading the format target", e))?;
+    if bytes.len() as u64 > entry.max_input_bytes {
+        return Err(BridgeError::ArmInputTooLarge {
+            arm: "formatter",
+            id: entry.id.clone(),
+            size: bytes.len() as u64,
+            limit: entry.max_input_bytes,
+        });
+    }
+    if std::str::from_utf8(&bytes).is_err() {
+        return Err(BridgeError::InvalidArgument {
+            detail: format!("{} is not valid UTF-8", absolute.display()),
+        });
+    }
+    let outcome = manager.formatters().format(&entry, &workspace, &absolute, &bytes)?;
+    let output_sha256 = sha256_hex(outcome.text.as_bytes());
+    let result = serde_json::json!({
+        "server": entry.id,
+        "changed": outcome.changed,
+        "text": outcome.text,
+        "input_sha256": sha256_hex(&bytes),
+        "output_sha256": output_sha256,
+        "exit_code": outcome.exit_code,
+        "tool_version_actual": outcome.version,
+        "duration_ms": outcome.duration_ms,
+        "mode": entry.mode.as_str(),
+    });
+    enforce_budget(&result, 1, entry.max_output_bytes as usize + 65_536)?;
+    Ok(result)
+}
+
+/// The `dap_run` tool (DAP arm): one bounded scripted run. The
+/// configuration is the caller's object, in diver's shape; the
+/// bridge adds nothing to it and invents nothing in the result.
+fn tool_dap_run(
+    manager: &SessionManager,
+    arguments: &serde_json::Value,
+) -> BridgeResult<serde_json::Value> {
+    let workspace_raw = require_string(arguments, "workspace")?;
+    let workspace = validate_workspace(&workspace_raw)?;
+    let server_id = require_string(arguments, "server")?;
+    let entry = manager
+        .config()
+        .dap_by_id(&server_id)
+        .cloned()
+        .ok_or_else(|| BridgeError::InvalidArgument {
+            detail: format!("no configured dap adapter with id {server_id:?}"),
+        })?;
+    let configuration = arguments
+        .get("configuration")
+        .filter(|value| value.is_object())
+        .cloned()
+        .ok_or_else(|| BridgeError::InvalidArgument {
+            detail: "argument \"configuration\" must be an object".to_string(),
+        })?;
+    let mut breakpoints: Vec<(std::path::PathBuf, Vec<u64>)> = Vec::new();
+    if let Some(raw_breakpoints) = arguments.get("breakpoints") {
+        let list = raw_breakpoints.as_array().ok_or_else(|| {
+            BridgeError::InvalidArgument {
+                detail: "argument \"breakpoints\" must be an array".to_string(),
+            }
+        })?;
+        for item in list {
+            let path_raw = item.get("path").and_then(|v| v.as_str()).ok_or_else(|| {
+                BridgeError::InvalidArgument {
+                    detail: "each breakpoint entry needs a string \"path\"".to_string(),
+                }
+            })?;
+            let absolute = resolve_within(&workspace, path_raw)?;
+            let raw_lines = item
+                .get("lines")
+                .and_then(|v| v.as_array())
+                .ok_or_else(|| BridgeError::InvalidArgument {
+                    detail: "each breakpoint entry needs a \"lines\" array".to_string(),
+                })?;
+            let mut lines = Vec::new();
+            for raw_line in raw_lines {
+                let line = raw_line.as_u64().ok_or_else(|| {
+                    BridgeError::InvalidArgument {
+                        detail: "breakpoint lines must be non-negative integers"
+                            .to_string(),
+                    }
+                })?;
+                if line == 0 {
+                    return Err(BridgeError::InvalidArgument {
+                        detail: "breakpoint lines are 1-based; 0 is not a line"
+                            .to_string(),
+                    });
+                }
+                lines.push(line);
+            }
+            breakpoints.push((absolute, lines));
+        }
+    }
+    let outcome = manager
+        .daps()
+        .run(&entry, &workspace, &configuration, &breakpoints)?;
+    let frame = outcome.frame.as_ref().map(|frame| {
+        serde_json::json!({
+            "id": frame.id,
+            "name": frame.name,
+            "source": frame.source_path,
+            "line": frame.line,
+            "column": frame.column,
+        })
+    });
+    let variables: Vec<serde_json::Value> = outcome
+        .variables
+        .iter()
+        .map(|variable| {
+            serde_json::json!({
+                "name": variable.name,
+                "value": variable.value,
+                "type": variable.type_name,
+            })
+        })
+        .collect();
+    let result = serde_json::json!({
+        "server": entry.id,
+        "stopped": {
+            "reason": outcome.stopped_reason,
+            "thread_id": outcome.thread_id,
+            "frame": frame,
+            "variables": variables,
+        },
+        "events": outcome.events,
+        "tool_version_actual": outcome.version,
+        "duration_ms": outcome.duration_ms,
+    });
+    enforce_budget(&result, outcome.variables.len(), MAX_RESULT_BYTES)?;
+    Ok(result)
+}
+
+/// The `scip_index` tool (SCIP arm): run the indexer and report
+/// the produced index's counts.
+fn tool_scip_index(
+    manager: &SessionManager,
+    arguments: &serde_json::Value,
+) -> BridgeResult<serde_json::Value> {
+    let workspace_raw = require_string(arguments, "workspace")?;
+    let workspace = validate_workspace(&workspace_raw)?;
+    let server_id = require_string(arguments, "server")?;
+    let entry = manager
+        .config()
+        .scip_by_id(&server_id)
+        .cloned()
+        .ok_or_else(|| BridgeError::InvalidArgument {
+            detail: format!("no configured scip indexer with id {server_id:?}"),
+        })?;
+    let from_path = match arguments.get("path") {
+        Some(path_value) => {
+            let raw = path_value.as_str().ok_or_else(|| {
+                BridgeError::InvalidArgument {
+                    detail: "argument \"path\" must be a string".to_string(),
+                }
+            })?;
+            resolve_within(&workspace, raw)?
+        }
+        None => workspace.clone(),
+    };
+    let outcome = manager.scips().index(&entry, &workspace, &from_path)?;
+    let result = serde_json::json!({
+        "server": entry.id,
+        "project_root": outcome.project_root.to_string_lossy(),
+        "index_file": entry.index_file,
+        "documents": outcome.documents,
+        "symbols": outcome.symbols,
+        "occurrences": outcome.occurrences,
+        "tool_version_actual": outcome.version,
+        "duration_ms": outcome.duration_ms,
+    });
+    enforce_budget(&result, outcome.documents, MAX_RESULT_BYTES)?;
+    Ok(result)
+}
+
+/// The `scip_query` tool (SCIP arm): symbol substring lookup
+/// over the index this process produced.
+fn tool_scip_query(
+    manager: &SessionManager,
+    arguments: &serde_json::Value,
+) -> BridgeResult<serde_json::Value> {
+    let workspace_raw = require_string(arguments, "workspace")?;
+    let workspace = validate_workspace(&workspace_raw)?;
+    let server_id = require_string(arguments, "server")?;
+    let entry = manager
+        .config()
+        .scip_by_id(&server_id)
+        .cloned()
+        .ok_or_else(|| BridgeError::InvalidArgument {
+            detail: format!("no configured scip indexer with id {server_id:?}"),
+        })?;
+    let needle = require_string(arguments, "symbol")?;
+    if needle.is_empty() {
+        return Err(BridgeError::InvalidArgument {
+            detail: "argument \"symbol\" must not be empty".to_string(),
+        });
+    }
+    let from_path = match arguments.get("path") {
+        Some(path_value) => {
+            let raw = path_value.as_str().ok_or_else(|| {
+                BridgeError::InvalidArgument {
+                    detail: "argument \"path\" must be a string".to_string(),
+                }
+            })?;
+            resolve_within(&workspace, raw)?
+        }
+        None => workspace.clone(),
+    };
+    let (project_root, matches, truncated) =
+        manager.scips().query(&entry, &workspace, &from_path, &needle)?;
+    let rendered: Vec<serde_json::Value> = matches
+        .iter()
+        .map(|matched| {
+            serde_json::json!({
+                "symbol": matched.symbol,
+                "definitions": matched.definitions.iter().map(|(path, line, character)| {
+                    serde_json::json!({"path": path, "line": line, "character": character})
+                }).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let result = serde_json::json!({
+        "server": entry.id,
+        "project_root": project_root.to_string_lossy(),
+        "query": needle,
+        "count": rendered.len(),
+        "matches": rendered,
+        "truncated": truncated,
+    });
+    enforce_budget(&result, rendered.len(), MAX_RESULT_BYTES)?;
+    Ok(result)
 }

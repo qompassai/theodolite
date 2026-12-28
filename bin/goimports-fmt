@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+"""goimports-fmt 1.0.0 -- theodolite formatter wrapper.
+
+goimports has no --version exit path (it prints usage and exits
+2); its version is the Go toolchain's, so the probe answers
+with `go version` and every other invocation execs goimports
+verbatim."""
+import os, sys
+if sys.argv[1:] == ["--version"]:
+    os.execv("/usr/bin/go", ["go", "version"])
+os.execv("/usr/bin/goimports", ["goimports"] + sys.argv[1:])

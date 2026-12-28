@@ -97,6 +97,10 @@ fn main() {
     if let Ok(pid_file) = std::env::var("FAKE_LSP_PID_FILE") {
         let _ = std::fs::write(&pid_file, std::process::id().to_string());
     }
+    if args.iter().any(|arg| arg == "--dap") {
+        serve_dap(&mode);
+        return;
+    }
     serve(&mode);
 }
 
@@ -1036,5 +1040,303 @@ fn log_state(line: &str) {
             .open(path)
     {
         let _ = writeln!(file, "{line}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The DAP double (bridge-expansion arm tests): the same binary
+// with `--dap` speaks the Debug Adapter Protocol instead of
+// LSP. Modes: `normal` (full scripted-run shape: initialize,
+// launch, setBreakpoints, configurationDone, then a stopped
+// event at the planted breakpoint, with a planted local),
+// `dap-never-stops` (configuration completes; no stopped event
+// ever arrives), `dap-garbage` (the first frame is not JSON),
+// `dap-deferred` (the launch response is held until after
+// configurationDone — gdb's real shape).
+// ---------------------------------------------------------------------------
+
+fn dap_write(writer: &mut impl Write, value: &serde_json::Value) {
+    let body = value.to_string();
+    let _ = write!(writer, "Content-Length: {}\r\n\r\n", body.len());
+    let _ = writer.write_all(body.as_bytes());
+    let _ = writer.flush();
+}
+
+fn dap_read(reader: &mut impl std::io::BufRead) -> Option<serde_json::Value> {
+    let mut content_length: Option<usize> = None;
+    loop {
+        let mut line = String::new();
+        let read = reader.read_line(&mut line).ok()?;
+        if read == 0 {
+            return None;
+        }
+        let trimmed = line.trim_end();
+        if trimmed.is_empty() {
+            break;
+        }
+        if let Some((name, value)) = trimmed.split_once(':') {
+            if name.trim().eq_ignore_ascii_case("content-length") {
+                content_length = value.trim().parse::<usize>().ok();
+            }
+        }
+    }
+    let length = content_length?;
+    let mut body = vec![0u8; length];
+    reader.read_exact(&mut body).ok()?;
+    serde_json::from_slice(&body).ok()
+}
+
+fn serve_dap(mode: &str) {
+    let stdin = std::io::stdin();
+    let mut reader = std::io::BufReader::new(stdin);
+    let stdout = std::io::stdout();
+    let mut writer = stdout.lock();
+    if mode == "dap-garbage" {
+        let _ = writer.write_all(b"Content-Length: 7\r\n\r\nnotjson");
+        let _ = writer.flush();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        return;
+    }
+    let mut seq: u64 = 0;
+    let mut deferred_launch: Option<(u64, String)> = None;
+    let mut breakpoint_line: u64 = 1;
+    let mut breakpoint_path = String::new();
+    loop {
+        let Some(message) = dap_read(&mut reader) else {
+            return;
+        };
+        if message.get("type").and_then(|v| v.as_str()) != Some("request") {
+            continue;
+        }
+        let request_seq = message.get("seq").and_then(|v| v.as_u64()).unwrap_or(0);
+        let command = message
+            .get("command")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let arguments = message.get("arguments").cloned().unwrap_or_default();
+        match command.as_str() {
+            "initialize" => {
+                seq += 1;
+                dap_write(
+                    &mut writer,
+                    &serde_json::json!({
+                        "seq": seq,
+                        "type": "response",
+                        "request_seq": request_seq,
+                        "success": true,
+                        "command": "initialize",
+                        "body": {"supportsConfigurationDoneRequest": true},
+                    }),
+                );
+                seq += 1;
+                dap_write(
+                    &mut writer,
+                    &serde_json::json!({
+                        "seq": seq,
+                        "type": "event",
+                        "event": "initialized",
+                        "body": {},
+                    }),
+                );
+            }
+            "launch" | "attach" => {
+                if mode == "dap-deferred" {
+                    // gdb's shape: no launch response until after
+                    // configurationDone has been answered.
+                    deferred_launch = Some((request_seq, command.clone()));
+                } else {
+                    seq += 1;
+                    dap_write(
+                        &mut writer,
+                        &serde_json::json!({
+                            "seq": seq,
+                            "type": "response",
+                            "request_seq": request_seq,
+                            "success": true,
+                            "command": command,
+                            "body": {},
+                        }),
+                    );
+                }
+            }
+            "setBreakpoints" => {
+                breakpoint_path = arguments["source"]["path"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string();
+                if let Some(first) = arguments["breakpoints"]
+                    .as_array()
+                    .and_then(|list| list.first())
+                {
+                    breakpoint_line = first["line"].as_u64().unwrap_or(1);
+                }
+                seq += 1;
+                dap_write(
+                    &mut writer,
+                    &serde_json::json!({
+                        "seq": seq,
+                        "type": "response",
+                        "request_seq": request_seq,
+                        "success": true,
+                        "command": "setBreakpoints",
+                        "body": {
+                            "breakpoints": [{"verified": true, "line": breakpoint_line}]
+                        },
+                    }),
+                );
+            }
+            "configurationDone" => {
+                seq += 1;
+                dap_write(
+                    &mut writer,
+                    &serde_json::json!({
+                        "seq": seq,
+                        "type": "response",
+                        "request_seq": request_seq,
+                        "success": true,
+                        "command": "configurationDone",
+                        "body": {},
+                    }),
+                );
+                if let Some((launch_seq, launch_command)) = deferred_launch.take() {
+                    seq += 1;
+                    dap_write(
+                        &mut writer,
+                        &serde_json::json!({
+                            "seq": seq,
+                            "type": "response",
+                            "request_seq": launch_seq,
+                            "success": true,
+                            "command": launch_command,
+                            "body": {},
+                        }),
+                    );
+                }
+                if mode != "dap-never-stops" {
+                    seq += 1;
+                    dap_write(
+                        &mut writer,
+                        &serde_json::json!({
+                            "seq": seq,
+                            "type": "event",
+                            "event": "stopped",
+                            "body": {
+                                "reason": "breakpoint",
+                                "threadId": 1,
+                                "allThreadsStopped": true,
+                            },
+                        }),
+                    );
+                }
+            }
+            "threads" => {
+                seq += 1;
+                dap_write(
+                    &mut writer,
+                    &serde_json::json!({
+                        "seq": seq,
+                        "type": "response",
+                        "request_seq": request_seq,
+                        "success": true,
+                        "command": "threads",
+                        "body": {"threads": [{"id": 1, "name": "main"}]},
+                    }),
+                );
+            }
+            "stackTrace" => {
+                seq += 1;
+                dap_write(
+                    &mut writer,
+                    &serde_json::json!({
+                        "seq": seq,
+                        "type": "response",
+                        "request_seq": request_seq,
+                        "success": true,
+                        "command": "stackTrace",
+                        "body": {
+                            "stackFrames": [{
+                                "id": 1000,
+                                "name": "planted_main",
+                                "source": {"name": "target.c", "path": breakpoint_path},
+                                "line": breakpoint_line,
+                                "column": 1,
+                            }],
+                            "totalFrames": 1,
+                        },
+                    }),
+                );
+            }
+            "scopes" => {
+                seq += 1;
+                dap_write(
+                    &mut writer,
+                    &serde_json::json!({
+                        "seq": seq,
+                        "type": "response",
+                        "request_seq": request_seq,
+                        "success": true,
+                        "command": "scopes",
+                        "body": {
+                            "scopes": [{
+                                "name": "Locals",
+                                "variablesReference": 2000,
+                                "expensive": false,
+                            }]
+                        },
+                    }),
+                );
+            }
+            "variables" => {
+                seq += 1;
+                dap_write(
+                    &mut writer,
+                    &serde_json::json!({
+                        "seq": seq,
+                        "type": "response",
+                        "request_seq": request_seq,
+                        "success": true,
+                        "command": "variables",
+                        "body": {
+                            "variables": [{
+                                "name": "planted_value",
+                                "value": "42",
+                                "type": "int",
+                                "variablesReference": 0,
+                            }]
+                        },
+                    }),
+                );
+            }
+            "disconnect" => {
+                seq += 1;
+                dap_write(
+                    &mut writer,
+                    &serde_json::json!({
+                        "seq": seq,
+                        "type": "response",
+                        "request_seq": request_seq,
+                        "success": true,
+                        "command": "disconnect",
+                        "body": {},
+                    }),
+                );
+                return;
+            }
+            _ => {
+                seq += 1;
+                dap_write(
+                    &mut writer,
+                    &serde_json::json!({
+                        "seq": seq,
+                        "type": "response",
+                        "request_seq": request_seq,
+                        "success": false,
+                        "command": command,
+                        "message": "fake dap: unsupported command",
+                    }),
+                );
+            }
+        }
     }
 }

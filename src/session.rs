@@ -142,6 +142,10 @@ pub struct StoredAction {
 #[derive(Debug)]
 struct Inner {
     phase: Phase,
+    /// This session's workspace root as a `file://` URI, for
+    /// rebasing root-relative diagnostic URIs at publish time
+    /// (see `rebase_workspace_uri`).
+    workspace_root_uri: String,
     diagnostics: BTreeMap<String, Vec<Diagnostic>>,
     diagnostics_generation: u64,
     progress_tokens: HashSet<String>,
@@ -223,10 +227,11 @@ pub struct SessionState {
 }
 
 impl SessionState {
-    fn new(started_ms: u128) -> SessionState {
+    fn new(started_ms: u128, workspace_root_uri: String) -> SessionState {
         SessionState {
             inner: Mutex::new(Inner {
                 phase: Phase::Starting,
+                workspace_root_uri,
                 diagnostics: BTreeMap::new(),
                 diagnostics_generation: 0,
                 progress_tokens: HashSet::new(),
@@ -359,7 +364,10 @@ impl Session {
             detail: "child stderr was not piped".to_string(),
         })?;
         let _ = pid;
-        let state = Arc::new(SessionState::new(bridge_started.elapsed().as_millis()));
+        let state = Arc::new(SessionState::new(
+            bridge_started.elapsed().as_millis(),
+            crate::shaping::path_to_uri(workspace_root),
+        ));
         let stdin = Arc::new(Mutex::new(Some(stdin)));
         let child = Arc::new(Mutex::new(child));
         let pending: Arc<PendingMap> = Arc::new(Mutex::new(HashMap::new()));
@@ -1521,6 +1529,11 @@ pub struct SessionManager {
     /// map. Checker runs are one-shot and keep no `Session`
     /// (checker design §10.1).
     checkers: crate::checker::CheckerManager,
+    /// The bridge-expansion arm managers (formatter, DAP, SCIP):
+    /// sibling one-shot registries on the checker pattern.
+    formatters: crate::formatter::FormatterManager,
+    daps: crate::dap::DapManager,
+    scips: crate::scip::ScipManager,
 }
 
 impl SessionManager {
@@ -1533,6 +1546,9 @@ impl SessionManager {
             started: Instant::now(),
             client_identity: Mutex::new(None),
             checkers,
+            formatters: crate::formatter::FormatterManager::new(),
+            daps: crate::dap::DapManager::new(),
+            scips: crate::scip::ScipManager::new(),
         }
     }
 
@@ -1544,6 +1560,21 @@ impl SessionManager {
     /// The checker manager serving this bridge process.
     pub fn checkers(&self) -> &crate::checker::CheckerManager {
         &self.checkers
+    }
+
+    /// The formatter manager serving this bridge process.
+    pub fn formatters(&self) -> &crate::formatter::FormatterManager {
+        &self.formatters
+    }
+
+    /// The DAP manager serving this bridge process.
+    pub fn daps(&self) -> &crate::dap::DapManager {
+        &self.daps
+    }
+
+    /// The SCIP manager serving this bridge process.
+    pub fn scips(&self) -> &crate::scip::ScipManager {
+        &self.scips
     }
 
     /// Record the client identity from the MCP handshake. An empty
@@ -2046,13 +2077,55 @@ fn fail_all_pending(pending: &Arc<PendingMap>, error: &BridgeError) {
     }
 }
 
+/// Rebase a root-relative `file://` URI onto the session's
+/// workspace root: `file:///src/lib.rs` with root
+/// `file:///work/src` becomes `file:///work/src/src/lib.rs`,
+/// but only when that file actually exists — a diagnostic for a
+/// genuinely external path (a stdlib source, a dependency's
+/// checkout) keeps its URI, because the joined candidate does
+/// not exist. URIs already under the root, non-file URIs, and
+/// undecodable URIs pass through unchanged.
+fn rebase_workspace_uri(root_uri: &str, uri: &str) -> String {
+    if uri == root_uri || uri.starts_with(&format!("{root_uri}/")) {
+        return uri.to_string();
+    }
+    let (Ok(path), Ok(root_path)) = (
+        crate::shaping::uri_to_path(uri),
+        crate::shaping::uri_to_path(root_uri),
+    ) else {
+        return uri.to_string();
+    };
+    let relative = path.strip_prefix("/").unwrap_or(&path);
+    let candidate = root_path.join(relative);
+    if candidate.is_file() {
+        crate::shaping::path_to_uri(&candidate)
+    } else {
+        uri.to_string()
+    }
+}
+
 fn handle_notification(state: &Arc<SessionState>, method: &str, params: &serde_json::Value) {
     match method {
         "textDocument/publishDiagnostics" => {
-            let uri = params
+            let raw_uri = params
                 .get("uri")
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or_default();
+            // bacon-ls's Bacon backend publishes diagnostics under
+            // root-relative URIs (`file:///src/lib.rs` for a file
+            // at <root>/src/lib.rs — the locations data carries
+            // workspace-relative paths and the server joins them
+            // to nothing). Keyed verbatim, those diagnostics never
+            // match the document's real URI: scoped reads and any
+            // per-file consumer see a silent zero while the error
+            // sits in the accumulation under a wrong key (the
+            // M-10-class lumen defect, reproduced 2026-12-28 with
+            // a planted E0308 in a lumen copy). Rebase onto the
+            // session's workspace root when the rebased file
+            // exists; leave every other URI untouched.
+            let root_uri = state.lock().workspace_root_uri.clone();
+            let rebased = rebase_workspace_uri(&root_uri, raw_uri);
+            let uri: &str = &rebased;
             let items = params
                 .get("diagnostics")
                 .and_then(serde_json::Value::as_array)
