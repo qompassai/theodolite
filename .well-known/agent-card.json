@@ -5,9 +5,9 @@
         "description": "This agent's interface is MCP over stdio, not A2A. The card is a capability manifest and discovery record, not an A2A endpoint declaration; no A2A endpoint exists for this agent. The params carry the invocation facts a client config generator needs to wire this server from the card alone.",
         "params": {
           "generatedFrom": {
-            "date": "2026-12-27",
+            "date": "2026-12-28",
             "generator": "gunsmith 0.16.0",
-            "sourceCommit": "892c664"
+            "sourceCommit": "3abe508"
           },
           "implementation": "rmcp",
           "interface": "mcp",
@@ -24,15 +24,19 @@
           "tools": [
             "code_actions",
             "completion",
+            "dap_run",
             "declaration",
             "definition",
             "diagnostics",
             "document_symbols",
+            "format_document",
             "formatting",
             "hover",
             "implementation",
             "references",
             "rename_preview",
+            "scip_index",
+            "scip_query",
             "session_restart",
             "session_status",
             "type_definition",
@@ -91,6 +95,14 @@
       "tags": [
         "mcp"
       ]
+    },
+    {
+      "description": "dap_run: One bounded, scripted debug run on a configured DAP adapter (bridge-expansion arm): initialize, launch/attach the given configuration (diver's configuration shape), set the given breakpoints, complete configuration, and report the first stop — reason, top frame, and the top frame's first-scope variables — as data; format_document: Format one document with a configured formatter entry (bridge-expansion arm); scip_index: Run a configured SCIP indexer at the project root discovered from `path` (or the workspace) and report the produced index's counts (bridge-expansion arm); scip_query: Look up symbols containing the given substring in the index this bridge process produced with `scip_index`, returning each matching symbol's definition sites (bridge-expansion arm) (dap_run, format_document, scip_index, scip_query).",
+      "id": "theodolite-surface",
+      "name": "theodolite surface",
+      "tags": [
+        "mcp"
+      ]
     }
   ],
   "supportedInterfaces": [
@@ -100,5 +112,5 @@
       "url": "/opt/theodolite/bin/theodolite"
     }
   ],
-  "version": "0.4.0"
+  "version": "0.5.0"
 }
