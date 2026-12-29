@@ -2064,6 +2064,72 @@ fn diagnostics_waits_for_the_late_first_publish() {
 }
 
 #[test]
+fn diagnostics_scoped_progress_evidence_does_not_settle_before_the_publish() {
+    let dir = temp_dir("progress-late");
+    let ws = make_workspace(&dir);
+    let config = write_fake_config(&dir, "progress-late", "", &[]);
+    let mut bridge = Bridge::spawn(&config);
+    // The fake completes its $/progress window immediately and
+    // publishes ~3 s after didOpen (the silent-zero shape measured
+    // live 2026-12-29). Liveness evidence alone settled the scoped
+    // read in ~0.5 s with a confident empty set; the cured
+    // predicate waits for the scoped document's publish.
+    let started = Instant::now();
+    let (is_error, result) = bridge.call_tool(
+        "diagnostics",
+        serde_json::json!({
+            "workspace": ws.to_string_lossy(), "server": "fake", "path": "main.rs"
+        }),
+    );
+    let elapsed = started.elapsed();
+    assert!(!is_error, "{result}");
+    assert_eq!(result["count"], 1, "{result}");
+    assert_eq!(result["diagnostics"][0]["code"], "late_code", "{result}");
+    assert!(
+        elapsed >= Duration::from_millis(2_500),
+        "diagnostics returned after {elapsed:?}; it settled on progress evidence"
+    );
+    bridge.shutdown();
+}
+
+#[test]
+fn diagnostics_pull_stale_refreshes_after_the_save_driven_republish() {
+    let dir = temp_dir("pull-stale");
+    let ws = make_workspace(&dir);
+    let config = write_fake_config(&dir, "pull-stale", "ready_timeout_ms = 30000\n", &[]);
+    let mut bridge = Bridge::spawn(&config);
+    let args = serde_json::json!({
+        "workspace": ws.to_string_lossy(), "server": "fake", "path": "main.rs"
+    });
+    let (is_error, first) = bridge.call_tool("diagnostics", args.clone());
+    assert!(!is_error, "{first}");
+    assert_eq!(first["count"], 1, "{first}");
+    assert_eq!(first["diagnostics"][0]["code"], "stale_code", "{first}");
+    // The edit alone refreshes nothing in the fake's store (the
+    // rust-analyzer flycheck shape, measured live 2026-12-29): only
+    // the didSave the bridge asserts after the didChange drives
+    // the republication, ~2 s later. Before the cure the second
+    // call answered the superseded set at once; the cured bridge
+    // waits for the republish and answers the fresh set only.
+    std::fs::write(
+        ws.join("main.rs"),
+        "fn main() { let x: i32 = 2; }\n",
+    )
+    .expect("rewrite fixture");
+    let started = Instant::now();
+    let (is_error, second) = bridge.call_tool("diagnostics", args);
+    let elapsed = started.elapsed();
+    assert!(!is_error, "{second}");
+    assert_eq!(second["count"], 1, "{second}");
+    assert_eq!(second["diagnostics"][0]["code"], "fresh_code", "{second}");
+    assert!(
+        elapsed >= Duration::from_millis(1_500),
+        "diagnostics returned after {elapsed:?}; it did not wait for the republish"
+    );
+    bridge.shutdown();
+}
+
+#[test]
 fn diagnostics_without_any_evidence_hits_the_ready_deadline() {
     let dir = temp_dir("never-publish");
     let ws = make_workspace(&dir);

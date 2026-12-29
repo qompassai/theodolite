@@ -860,6 +860,18 @@ impl Session {
                         size,
                     },
                 );
+                // Editor-faithful save (D-408), the change leg: the
+                // same reasoning as the didOpen path below — the
+                // bridge presents on-disk state, so a document it
+                // has just synced from disk is in the saved state.
+                // Save-driven producers refresh their publish only
+                // on didSave (rust-analyzer's flycheck, measured
+                // live 2026-12-29: a didChange alone is answered
+                // with 15 s of silence, a didSave with a clearing
+                // publish inside a second); without this leg an
+                // edit leaves their published set superseded
+                // indefinitely.
+                self.notify_did_save(&uri, Some(&text))?;
                 Ok((uri, version))
             }
             None => {
@@ -1273,6 +1285,20 @@ impl Session {
     ///   publishes nothing at all for a clean file), and the wait
     ///   then only drains in-flight push traffic.
     ///
+    /// Scoped reads narrow this list (root-cause cure, 2026-12-29):
+    /// a scoped answer collects one document's set, and the last
+    /// three branches prove only that the server is alive, not
+    /// that it has spoken for that document since its last sync.
+    /// A producer whose progress completes before its publish
+    /// lands was read as a confident empty set, and a save-driven
+    /// producer's superseded set was read as current (rust-analyzer
+    /// flycheck after an edit). So for a scoped read, once the
+    /// document HAS been published for, only a publish postdating
+    /// its last sync is evidence; the liveness branches settle
+    /// unscoped reads only. A document never published for keeps
+    /// the pull branch: the synchronous pull is the whole answer
+    /// and the push side holds nothing stale for it.
+    ///
     /// The vacuous case: no document was ever synced in this
     /// session, so no publish is owed and stability alone settles.
     /// The unscoped `diagnostics` read presents the workspace's
@@ -1487,27 +1513,49 @@ impl Session {
 /// under the state lock. See `Session::wait_diagnostics_settled` for
 /// the reasoning per branch.
 fn settle_evidence(inner: &Inner, only_uri: Option<&str>, pull_advertised: bool) -> bool {
-    if pull_advertised {
-        return true;
-    }
     if inner.last_sync_seq == 0 {
         // Nothing was ever presented to the server, so no publish
         // is owed and the evidence requirement is vacuous.
         return true;
     }
-    if inner.last_progress_end_seq > inner.last_sync_seq {
-        return true;
-    }
-    if inner.saw_activity && inner.last_quiescent_seq > inner.last_sync_seq {
-        return true;
-    }
     match only_uri {
         Some(uri) => {
+            // A scoped read collects one document's set, so only
+            // that document's publish currency proves the push
+            // channel has answered for the current bytes. Liveness
+            // evidence — a completed progress window, quiescence,
+            // a merely advertised pull channel — proves the server
+            // is alive, not that it has spoken for this document:
+            // a producer whose progress completes before its
+            // publish lands would otherwise be read as a confident
+            // empty set, and a save-driven producer's superseded
+            // set as current (both shapes measured live,
+            // 2026-12-29).
             let synced = inner.doc_sync_seq.get(uri).copied().unwrap_or(0);
-            let published = inner.doc_publish_seq.get(uri).copied().unwrap_or(0);
-            synced > 0 && published > synced
+            if let Some(published) = inner.doc_publish_seq.get(uri).copied() {
+                return published > synced;
+            }
+            // The document has never been published for. A pull
+            // channel answers synchronously at collect time and
+            // the push side holds nothing for the document, so
+            // nothing stale can be merged into the answer; a
+            // push-only server's silence settles only through its
+            // opted-in silence window (the caller's other branch),
+            // never through liveness here.
+            pull_advertised
         }
-        None => inner.last_publish_seq > inner.last_sync_seq,
+        None => {
+            if pull_advertised {
+                return true;
+            }
+            if inner.last_progress_end_seq > inner.last_sync_seq {
+                return true;
+            }
+            if inner.saw_activity && inner.last_quiescent_seq > inner.last_sync_seq {
+                return true;
+            }
+            inner.last_publish_seq > inner.last_sync_seq
+        }
     }
 }
 

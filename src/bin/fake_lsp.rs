@@ -30,7 +30,17 @@
 //! answers requests normally otherwise — for the P4 tree-ownership
 //! gates), `late-publish` (on didOpen, waits ~3 s, then publishes
 //! exactly one diagnostics set — the P2 Finding 3 shape, for the P4
-//! settle gates), `never-publish` (answers requests but never
+//! settle gates), `progress-late` (on didOpen, completes a
+//! `$/progress` window at once, waits ~3 s, then publishes one
+//! diagnostics set — the silent-zero shape: liveness evidence is
+//! complete before the publish lands, for the root-cause cure
+//! gates), `pull-stale` (advertises `diagnosticProvider` and save
+//! support; pushes a `stale_code` set on didOpen and answers pulls
+//! from the same store; a didChange alone changes nothing, but a
+//! didSave ~2 s later republishes a `fresh_code` set and the store
+//! follows — the save-driven producer shape, rust-analyzer
+//! flycheck as measured live 2026-12-29, for the root-cause cure
+//! gates), `never-publish` (answers requests but never
 //! publishes, progresses, or advertises anything — the settle
 //! deadline case), `stderrver` (answers requests normally, but
 //! prints its `--version` text on stderr only — the serve-d
@@ -112,6 +122,8 @@ struct Fake {
     diagnostics_sent: bool,
     symbol_requests: u32,
     late_answered: bool,
+    changed_pending: bool,
+    fresh_published: bool,
 }
 
 fn serve(mode: &str) {
@@ -127,6 +139,8 @@ fn serve(mode: &str) {
         diagnostics_sent: false,
         symbol_requests: 0,
         late_answered: false,
+        changed_pending: false,
+        fresh_published: false,
     };
     loop {
         let message = match read_message(&mut reader, "fake-lsp") {
@@ -145,6 +159,12 @@ fn serve(mode: &str) {
                 }
                 if method == "textDocument/didOpen" {
                     fake.handle_did_open(&mut writer, &params);
+                }
+                if method == "textDocument/didChange" {
+                    fake.handle_did_change();
+                }
+                if method == "textDocument/didSave" {
+                    fake.handle_did_save(&mut writer);
                 }
             }
             LspMessage::Response { result, .. } => {
@@ -331,6 +351,17 @@ impl Fake {
                             "workspaceDiagnostics": false
                         }
                     }),
+                    "pull-stale" => serde_json::json!({
+                        "textDocumentSync": {
+                            "openClose": true,
+                            "change": 1,
+                            "save": {}
+                        },
+                        "diagnosticProvider": {
+                            "interFileDependencies": false,
+                            "workspaceDiagnostics": false
+                        }
+                    }),
                     "rich" => serde_json::json!({
                         "declarationProvider": true,
                         "typeDefinitionProvider": true,
@@ -446,6 +477,34 @@ impl Fake {
                 true
             }
             "textDocument/diagnostic" => {
+                if self.mode == "pull-stale" {
+                    // The pull reads the same store the push channel
+                    // publishes from: stale until the save-driven
+                    // republication replaces it.
+                    let item = if self.fresh_published {
+                        serde_json::json!({
+                            "range": range(1, 0, 1, 5),
+                            "severity": 1,
+                            "source": "checksave",
+                            "code": "fresh_code",
+                            "message": "current diagnostic"
+                        })
+                    } else {
+                        serde_json::json!({
+                            "range": range(1, 0, 1, 5),
+                            "severity": 1,
+                            "source": "checksave",
+                            "code": "stale_code",
+                            "message": "superseded diagnostic"
+                        })
+                    };
+                    respond(
+                        writer,
+                        id,
+                        serde_json::json!({"kind": "full", "items": [item]}),
+                    );
+                    return true;
+                }
                 // Pull mode: a full report with one item identical to
                 // a pushed item (same range/severity/source/code/
                 // message) and one pull-only item.
@@ -905,6 +964,84 @@ impl Fake {
             }
             return;
         }
+        if self.mode == "progress-late" {
+            if self.diagnostics_sent {
+                return;
+            }
+            self.diagnostics_sent = true;
+            // The silent-zero shape: the progress window opens and
+            // closes immediately, so every liveness branch of a
+            // settle predicate holds, while the publish is still
+            // seconds away. A predicate that accepts liveness in
+            // place of per-document publish currency answers 0.
+            let _ = write_message(
+                writer,
+                "fake-lsp",
+                &serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "method": "$/progress",
+                    "params": {
+                        "token": "progress-late",
+                        "value": {"kind": "begin", "title": "checking"}
+                    }
+                }),
+            );
+            let _ = write_message(
+                writer,
+                "fake-lsp",
+                &serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "method": "$/progress",
+                    "params": {
+                        "token": "progress-late",
+                        "value": {"kind": "end"}
+                    }
+                }),
+            );
+            std::thread::sleep(std::time::Duration::from_millis(3_000));
+            let diagnostics = vec![serde_json::json!({
+                "range": range(2, 0, 2, 7),
+                "severity": 1,
+                "source": "latecheck",
+                "code": "late_code",
+                "message": "late arrival diagnostic"
+            })];
+            let _ = write_message(
+                writer,
+                "fake-lsp",
+                &serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "method": "textDocument/publishDiagnostics",
+                    "params": {"uri": uri, "diagnostics": diagnostics}
+                }),
+            );
+            return;
+        }
+        if self.mode == "pull-stale" {
+            if self.diagnostics_sent {
+                return;
+            }
+            self.diagnostics_sent = true;
+            // The store's opening set: pushed now, and what a pull
+            // answers until the save-driven republication.
+            let diagnostics = vec![serde_json::json!({
+                "range": range(1, 0, 1, 5),
+                "severity": 1,
+                "source": "checksave",
+                "code": "stale_code",
+                "message": "superseded diagnostic"
+            })];
+            let _ = write_message(
+                writer,
+                "fake-lsp",
+                &serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "method": "textDocument/publishDiagnostics",
+                    "params": {"uri": uri, "diagnostics": diagnostics}
+                }),
+            );
+            return;
+        }
         if self.mode == "late-publish" {
             if self.diagnostics_sent {
                 return;
@@ -986,6 +1123,47 @@ impl Fake {
         notify_diagnostics(writer, &uri, false);
         std::thread::sleep(std::time::Duration::from_millis(350));
         notify_diagnostics(writer, &uri, true);
+    }
+
+    fn handle_did_change(&mut self) {
+        // pull-stale: a change alone refreshes nothing. The
+        // producer's store (and therefore its pull answers and its
+        // push accumulation) keeps the superseded set until a save
+        // drives the recheck — the rust-analyzer flycheck shape.
+        if self.mode == "pull-stale" && self.diagnostics_sent && !self.fresh_published {
+            self.changed_pending = true;
+        }
+    }
+
+    fn handle_did_save(&mut self, writer: &mut impl Write) {
+        // pull-stale: the save drives the recheck. ~2 s later the
+        // fresh set replaces the store and is republished; a
+        // change that is never saved is never republished.
+        if self.mode != "pull-stale" || !self.changed_pending || self.fresh_published {
+            return;
+        }
+        self.changed_pending = false;
+        self.fresh_published = true;
+        std::thread::sleep(std::time::Duration::from_millis(2_000));
+        let Some(uri) = self.opened_uri.clone() else {
+            return;
+        };
+        let diagnostics = vec![serde_json::json!({
+            "range": range(1, 0, 1, 5),
+            "severity": 1,
+            "source": "checksave",
+            "code": "fresh_code",
+            "message": "current diagnostic"
+        })];
+        let _ = write_message(
+            writer,
+            "fake-lsp",
+            &serde_json::json!({
+                "jsonrpc": "2.0",
+                "method": "textDocument/publishDiagnostics",
+                "params": {"uri": uri, "diagnostics": diagnostics}
+            }),
+        );
     }
 }
 
