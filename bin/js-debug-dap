@@ -1,0 +1,9 @@
+#!/bin/sh
+# Theodolite bridge wrapper for vscode-js-debug 1.151.0
+# (WS1-DAP provisioning, 2026-12-28): ~/.local/bin/js-debug-adapter
+# execs node on the VS Code extension bundle's dapDebugServer.js,
+# which takes its listen port as argv[1]; it has no --version
+# exit path (any argv is treated as a port), so the wrapper
+# answers the probe itself and passes real runs through.
+if [ "$1" = "--version" ]; then echo "js-debug 1.151.0"; exit 0; fi
+exec /home/phaedrus/.local/bin/js-debug-adapter "$@"

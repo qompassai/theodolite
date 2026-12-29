@@ -218,9 +218,12 @@ readiness = "immediate"
 diagnostics_owner = false
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 
-# --- TypeScript/JavaScript: typescript-language-server 6.0.0 via
+# --- TypeScript/JavaScript: typescript-language-server 6.1.0 via
 # wrapper (needs --stdio). SPEC SS4.11 found no live consumer; the
-# stanza makes the route available per the Owner's order.
+# stanza makes the route available per the Owner's order. Pin
+# aligned 6.0.0 -> 6.1.0 on 2026-12-28 (WS1-THEODOLITE) to the
+# system/diver route (pacman typescript-language-server 6.1.0);
+# expect_version re-probed from the wrapper's --version output.
 # --- Python (typed): basedpyright 1.40.2 via probe wrapper
 # (next-10 set 3, 2026-11-28). Landed as by-name typed route
 # alongside jedi with diagnostics_owner = false; PROMOTED to
@@ -316,16 +319,26 @@ readiness = "immediate"
 diagnostics_owner = false
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 
+# Settings parity (WS1-THEODOLITE, 2026-12-28): initialization_options
+# and settings carry Diver lsp/ts_ls.lua's init_options and settings
+# (typescript inlay hints all-on, both format blocks, preferences
+# incl. importModuleSpecifierPreference = "shortest" /
+# importModuleSpecifierEnding = "auto"). NOT carried (residuals,
+# named in the lane record): tsserver.path/logDirectory (nil in
+# Diver, inexpressible), the tsserver trace/log block, and Diver's
+# on_attach/handlers/commands (editor-side, not a server surface).
 [[server]]
 id = "typescript-language-server"
 binary = "/home/phaedrus/.local/share/theodolite/bin/ts-lsp"
 version_probe = ["--version"]
-expect_version = "6.0.0"
+expect_version = "6.1.0"
 languages = ["typescript", "javascript"]
 extensions = ["ts", "tsx", "js", "jsx"]
 language_ids = { ts = "typescript", tsx = "typescriptreact", js = "javascript", jsx = "javascriptreact" }
 readiness = "immediate"
 diagnostics_owner = true
+initialization_options = { completionDisableFilterText = false, disableAutomaticTypingAcquisition = false, hostInfo = "neovim", includeCompletionsWithSnippetText = true, locale = "en", maxTsServerMemory = 0 }
+settings = { completions = { completeFunctionCalls = true }, diagnostics = { ignoredCodes = [] }, implicitProjectConfiguration = { checkJs = true, experimentalDecorators = true, module = "esnext", strictFunctionTypes = true, strictNullChecks = true, target = "ES2020" }, javascript = { format = { baseIndentSize = 0, convertTabsToSpaces = true, indentSize = 2, indentStyle = "Smart", insertSpaceAfterCommaDelimiter = true, insertSpaceAfterConstructor = false, insertSpaceAfterFunctionKeywordForAnonymousFunctions = true, insertSpaceAfterKeywordsInControlFlowStatements = true, insertSpaceAfterOpeningAndBeforeClosingEmptyBraces = false, insertSpaceAfterOpeningAndBeforeClosingJsxExpressionBraces = false, insertSpaceAfterOpeningAndBeforeClosingNonemptyBraces = true, insertSpaceAfterOpeningAndBeforeClosingNonemptyBrackets = false, insertSpaceAfterOpeningAndBeforeClosingNonemptyParenthesis = false, insertSpaceAfterOpeningAndBeforeClosingTemplateStringBraces = false, insertSpaceAfterSemicolonInForStatements = true, insertSpaceAfterTypeAssertion = false, insertSpaceBeforeAndAfterBinaryOperators = true, insertSpaceBeforeFunctionParenthesis = false, insertSpaceBeforeTypeAnnotation = false, newLineCharacter = "\n", placeOpenBraceOnNewLineForControlBlocks = false, placeOpenBraceOnNewLineForFunctions = false, semicolons = "insert", tabSize = 2, trimTrailingWhitespace = true }, implementationsCodeLens = { enabled = true }, inlayHints = { includeInlayEnumMemberValueHints = true, includeInlayFunctionLikeReturnTypeHints = true, includeInlayFunctionParameterTypeHints = true, includeInlayParameterNameHints = "none", includeInlayParameterNameHintsWhenArgumentMatchesName = true, includeInlayPropertyDeclarationTypeHints = false, includeInlayVariableTypeHints = false, includeInlayVariableTypeHintsWhenTypeMatchesName = false }, preferences = { allowIncompleteCompletions = true, allowRenameOfImportPath = true, allowTextChangesInNewFiles = true, autoImportFileExcludePatterns = [], autoImportSpecifierExcludeRegexes = [], disableSuggestions = false, displayPartsForJSDoc = true, excludeLibrarySymbolsInNavTo = true, generateReturnInDocTemplate = true, importModuleSpecifierEnding = "auto", importModuleSpecifierPreference = "shortest", includeAutomaticOptionalChainCompletions = true, includeCompletionsForImportStatements = true, includeCompletionsForModuleExports = true, includeCompletionsWithClassMemberSnippets = true, includeCompletionsWithInsertText = true, includeCompletionsWithObjectLiteralMethodSnippets = true, includeCompletionsWithSnippetText = true, includeInlayEnumMemberValueHints = true, includeInlayFunctionLikeReturnTypeHints = true, includeInlayFunctionParameterTypeHints = true, includeInlayParameterNameHints = "all", includeInlayParameterNameHintsWhenArgumentMatchesName = false, includeInlayPropertyDeclarationTypeHints = true, includeInlayVariableTypeHints = true, includeInlayVariableTypeHintsWhenTypeMatchesName = false, includePackageJsonAutoImports = "auto", interactiveInlayHints = true, jsxAttributeCompletionStyle = "auto", lazyConfiguredProjectsFromExternalProject = false, maximumHoverLength = 500, organizeImportsAccentCollation = true, organizeImportsCaseFirst = false, organizeImportsCollation = "ordinal", organizeImportsIgnoreCase = "auto", organizeImportsLocale = "en", organizeImportsNumericCollation = false, organizeImportsTypeOrder = "last", preferTypeOnlyAutoImports = false, providePrefixAndSuffixTextForRename = true, provideRefactorNotApplicableReason = true, quotePreference = "single", useLabelDetailsInCompletionEntries = true }, referencesCodeLens = { enabled = true, showOnAllFunctions = true } }, typescript = { codeLens = "on", format = { baseIndentSize = 0, convertTabsToSpaces = true, indentSize = 2, indentStyle = "Smart", insertSpaceAfterCommaDelimiter = true, insertSpaceAfterConstructor = false, insertSpaceAfterFunctionKeywordForAnonymousFunctions = true, insertSpaceAfterKeywordsInControlFlowStatements = true, insertSpaceAfterOpeningAndBeforeClosingEmptyBraces = false, insertSpaceAfterOpeningAndBeforeClosingJsxExpressionBraces = false, insertSpaceAfterOpeningAndBeforeClosingNonemptyBraces = true, insertSpaceAfterOpeningAndBeforeClosingNonemptyBrackets = false, insertSpaceAfterOpeningAndBeforeClosingNonemptyParenthesis = false, insertSpaceAfterOpeningAndBeforeClosingTemplateStringBraces = false, insertSpaceAfterSemicolonInForStatements = true, insertSpaceAfterTypeAssertion = false, insertSpaceBeforeAndAfterBinaryOperators = true, insertSpaceBeforeFunctionParenthesis = false, insertSpaceBeforeTypeAnnotation = false, newLineCharacter = "\n", placeOpenBraceOnNewLineForControlBlocks = false, placeOpenBraceOnNewLineForFunctions = false, semicolons = "insert", tabSize = 2, trimTrailingWhitespace = true }, implementationsCodeLens = { enabled = true }, inlayHints = { includeInlayEnumMemberValueHints = true, includeInlayFunctionLikeReturnTypeHints = true, includeInlayFunctionParameterTypeHints = true, includeInlayParameterNameHints = "all", includeInlayParameterNameHintsWhenArgumentMatchesName = false, includeInlayPropertyDeclarationTypeHints = true, includeInlayVariableTypeHints = true, includeInlayVariableTypeHintsWhenTypeMatchesName = false }, jsxCloseTag = { enable = true, filetypes = ["javascriptreact", "typescriptreact"] }, preferences = { allowIncompleteCompletions = true, allowRenameOfImportPath = true, allowTextChangesInNewFiles = true, autoImportFileExcludePatterns = [], autoImportSpecifierExcludeRegexes = [], disableSuggestions = false, displayPartsForJSDoc = true, excludeLibrarySymbolsInNavTo = true, generateReturnInDocTemplate = true, importModuleSpecifierEnding = "auto", importModuleSpecifierPreference = "shortest", includeAutomaticOptionalChainCompletions = true, includeCompletionsForImportStatements = true, includeCompletionsForModuleExports = true, includeCompletionsWithClassMemberSnippets = true, includeCompletionsWithInsertText = true, includeCompletionsWithObjectLiteralMethodSnippets = true, includeCompletionsWithSnippetText = true, includeInlayEnumMemberValueHints = true, includeInlayFunctionLikeReturnTypeHints = true, includeInlayFunctionParameterTypeHints = true, includeInlayParameterNameHints = "all", includeInlayParameterNameHintsWhenArgumentMatchesName = false, includeInlayPropertyDeclarationTypeHints = true, includeInlayVariableTypeHints = true, includeInlayVariableTypeHintsWhenTypeMatchesName = false, includePackageJsonAutoImports = "auto", interactiveInlayHints = true, jsxAttributeCompletionStyle = "auto", lazyConfiguredProjectsFromExternalProject = false, maximumHoverLength = 500, organizeImportsAccentCollation = true, organizeImportsCaseFirst = false, organizeImportsCollation = "ordinal", organizeImportsIgnoreCase = "auto", organizeImportsLocale = "en", organizeImportsNumericCollation = false, organizeImportsTypeOrder = "last", preferTypeOnlyAutoImports = false, providePrefixAndSuffixTextForRename = true, provideRefactorNotApplicableReason = true, quotePreference = "single", useLabelDetailsInCompletionEntries = true }, referencesCodeLens = { enabled = true, showOnAllFunctions = true }, supportsMoveToFileCodeAction = true } }
 env = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 
 # --- D: serve-d, source-built at ~/.local/bin (the Arch package
@@ -5017,6 +5030,23 @@ mode = "stdin"
 command = ["/usr/bin/deno", "fmt", "--ext", "ts", "-"]
 root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
 
+# --- Prettier 3.8.1 (WS1-THEODOLITE, 2026-12-28): the formatter
+# class fits prettier's stdin shape -- it reads stdin and needs
+# --stdin-filepath {path} to select the parser (the clang-format
+# glued-placeholder precedent in this file). Binary is the editor
+# lane's install at ~/.local/bin/prettier (npm, prettier 3.8.1);
+# expect_version re-probed from that binary's --version output.
+[[formatter]]
+id = "prettier"
+binary = "/home/phaedrus/.local/bin/prettier"
+version_probe = ["--version"]
+expect_version = "3.8.1"
+languages = ["typescript", "javascript"]
+extensions = ["ts", "tsx", "js", "jsx"]
+mode = "stdin"
+command = ["/home/phaedrus/.local/bin/prettier", "--stdin-filepath", "{path}"]
+root_markers = [".git", "Cargo.toml", "pyproject.toml", "package.json"]
+
 [[formatter]]
 id = "gdformat"
 binary = "/home/phaedrus/.local/bin/gdformat"
@@ -5321,6 +5351,26 @@ extensions = ["go"]
 timeout_ms = 180000
 transport = "tcp"
 
+# --- JavaScript/TypeScript: vscode-js-debug 1.151.0
+# (WS1-THEODOLITE, 2026-12-28), provisioned by the WS1-DAP lane:
+# ~/.local/bin/js-debug-adapter execs node on the VS Code
+# extension bundle's dapDebugServer.js, which takes its listen
+# port as argv[1] and has no --version exit path, so the bridge
+# wrapper answers the probe itself (kotlin-lsp precedent) and
+# passes the bridge's {port} through. DEPENDENCY: this stanza is
+# only as live as that adapter; the DAP lane's own record is the
+# artefact of record for the provisioning proof.
+[[dap]]
+id = "js-debug-dap"
+binary = "/home/phaedrus/.local/share/theodolite/bin/js-debug-dap"
+args = ["{port}"]
+version_probe = ["--version"]
+expect_version = "js-debug 1.151.0"
+languages = ["typescript", "javascript"]
+extensions = ["ts", "tsx", "js", "jsx"]
+timeout_ms = 60000
+transport = "tcp"
+
 [[scip]]
 id = "scip-python"
 binary = "/home/phaedrus/.local/bin/scip-python"
@@ -5349,7 +5399,7 @@ binary = "/home/phaedrus/.local/bin/scip-typescript"
 version_probe = ["--version"]
 expect_version = "0.6.2"
 languages = ["typescript", "javascript"]
-extensions = ["ts", "js"]
+extensions = ["ts", "tsx", "js", "jsx"]
 command = ["/home/phaedrus/.local/bin/scip-typescript", "index", "--pnpm-workspaces", "--infer-tsconfig"]
 root_markers = ["package.json"]
 timeout_ms = 180000
