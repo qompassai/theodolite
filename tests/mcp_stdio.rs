@@ -2130,6 +2130,46 @@ fn diagnostics_pull_stale_refreshes_after_the_save_driven_republish() {
 }
 
 #[test]
+fn diagnostics_save_restart_run_completes_when_saves_stop_restarting_it() {
+    let dir = temp_dir("save-restart");
+    let ws = make_workspace(&dir);
+    let config = write_fake_config(&dir, "save-restart", "ready_timeout_ms = 30000\n", &[]);
+    let mut bridge = Bridge::spawn(&config);
+    let args = serde_json::json!({
+        "workspace": ws.to_string_lossy(), "server": "fake", "path": "main.rs"
+    });
+    let (is_error, first) = bridge.call_tool("diagnostics", args.clone());
+    assert!(!is_error, "{first}");
+    assert_eq!(first["count"], 1, "{first}");
+    assert_eq!(first["diagnostics"][0]["code"], "stale_code", "{first}");
+    // The edit's save starts the fake's ~4 s check run. A bridge
+    // that re-asserts didSave on its 2 s cadence restarts the run
+    // with every assertion — the scale livelock measured live
+    // 2026-12-29 (rust-analyzer flycheck on the 72-member lumen
+    // tree: 151 restarts, zero publishes in one 300 s window) —
+    // and this wait starves to ServerNotReady at the ready
+    // deadline. The cured bridge defers the re-assertion while
+    // the run's progress token is open; the first run completes,
+    // publishes the fresh set, and the call answers it.
+    std::fs::write(ws.join("main.rs"), "fn main() { let x: i32 = 2; }\n").expect("rewrite fixture");
+    let started = Instant::now();
+    let (is_error, second) = bridge.call_tool("diagnostics", args);
+    let elapsed = started.elapsed();
+    assert!(!is_error, "{second}");
+    assert_eq!(second["count"], 1, "{second}");
+    assert_eq!(second["diagnostics"][0]["code"], "fresh_code", "{second}");
+    assert!(
+        elapsed >= Duration::from_millis(3_500),
+        "diagnostics returned after {elapsed:?}; it did not wait out the check run"
+    );
+    assert!(
+        elapsed < Duration::from_secs(25),
+        "diagnostics took {elapsed:?}; the run starved toward the ready deadline"
+    );
+    bridge.shutdown();
+}
+
+#[test]
 fn diagnostics_without_any_evidence_hits_the_ready_deadline() {
     let dir = temp_dir("never-publish");
     let ws = make_workspace(&dir);

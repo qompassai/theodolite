@@ -40,7 +40,15 @@
 //! didSave ~2 s later republishes a `fresh_code` set and the store
 //! follows — the save-driven producer shape, rust-analyzer
 //! flycheck as measured live 2026-12-29, for the root-cause cure
-//! gates), `never-publish` (answers requests but never
+//! gates), `save-restart` (advertises `diagnosticProvider` and
+//! save support and pushes a `stale_code` set on didOpen, like
+//! `pull-stale`; each didSave with a change pending opens a
+//! `$/progress` window and starts a ~4 s check run, and a didSave
+//! that lands while a run is open ends that run's token and
+//! restarts the run — the flycheck restart shape measured live
+//! 2026-12-29; only a run left undisturbed for the full ~4 s
+//! publishes the `fresh_code` set and ends its token, for the
+//! scale-cure gates), `never-publish` (answers requests but never
 //! publishes, progresses, or advertises anything — the settle
 //! deadline case), `stderrver` (answers requests normally, but
 //! prints its `--version` text on stderr only — the serve-d
@@ -124,6 +132,9 @@ struct Fake {
     late_answered: bool,
     changed_pending: bool,
     fresh_published: bool,
+    save_run_token: Option<String>,
+    save_run_deadline: Option<std::time::Instant>,
+    save_run_count: u64,
 }
 
 fn serve(mode: &str) {
@@ -141,11 +152,44 @@ fn serve(mode: &str) {
         late_answered: false,
         changed_pending: false,
         fresh_published: false,
+        save_run_token: None,
+        save_run_deadline: None,
+        save_run_count: 0,
     };
+    // Reads run on their own thread so the main loop can also wake
+    // on the save-restart run deadline (see `complete_save_run`):
+    // a check run completes ~4 s after its save with no further
+    // client traffic, so a purely message-driven loop could never
+    // observe its completion.
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        loop {
+            match read_message(&mut reader, "fake-lsp") {
+                Ok(Some(message)) => {
+                    if sender.send(message).is_err() {
+                        return;
+                    }
+                }
+                _ => return, // EOF or unreadable client traffic: exit quietly
+            }
+        }
+    });
     loop {
-        let message = match read_message(&mut reader, "fake-lsp") {
-            Ok(Some(message)) => message,
-            _ => return, // EOF or unreadable client traffic: exit quietly
+        let message = match fake.save_run_deadline {
+            Some(deadline) => match receiver
+                .recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
+            {
+                Ok(message) => Some(message),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    fake.complete_save_run(&mut writer);
+                    continue;
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => None,
+            },
+            None => receiver.recv().ok(),
+        };
+        let Some(message) = message else {
+            return; // Reader thread ended (EOF): exit quietly
         };
         match message {
             LspMessage::Request { id, method, params } => {
@@ -351,7 +395,7 @@ impl Fake {
                             "workspaceDiagnostics": false
                         }
                     }),
-                    "pull-stale" => serde_json::json!({
+                    "pull-stale" | "save-restart" => serde_json::json!({
                         "textDocumentSync": {
                             "openClose": true,
                             "change": 1,
@@ -477,7 +521,7 @@ impl Fake {
                 true
             }
             "textDocument/diagnostic" => {
-                if self.mode == "pull-stale" {
+                if self.mode == "pull-stale" || self.mode == "save-restart" {
                     // The pull reads the same store the push channel
                     // publishes from: stale until the save-driven
                     // republication replaces it.
@@ -1017,7 +1061,7 @@ impl Fake {
             );
             return;
         }
-        if self.mode == "pull-stale" {
+        if self.mode == "pull-stale" || self.mode == "save-restart" {
             if self.diagnostics_sent {
                 return;
             }
@@ -1126,16 +1170,24 @@ impl Fake {
     }
 
     fn handle_did_change(&mut self) {
-        // pull-stale: a change alone refreshes nothing. The
-        // producer's store (and therefore its pull answers and its
-        // push accumulation) keeps the superseded set until a save
-        // drives the recheck — the rust-analyzer flycheck shape.
-        if self.mode == "pull-stale" && self.diagnostics_sent && !self.fresh_published {
+        // pull-stale / save-restart: a change alone refreshes
+        // nothing. The producer's store (and therefore its pull
+        // answers and its push accumulation) keeps the superseded
+        // set until a save drives the recheck — the rust-analyzer
+        // flycheck shape.
+        if (self.mode == "pull-stale" || self.mode == "save-restart")
+            && self.diagnostics_sent
+            && !self.fresh_published
+        {
             self.changed_pending = true;
         }
     }
 
     fn handle_did_save(&mut self, writer: &mut impl Write) {
+        if self.mode == "save-restart" {
+            self.handle_save_restart_save(writer);
+            return;
+        }
         // pull-stale: the save drives the recheck. ~2 s later the
         // fresh set replaces the store and is republished; a
         // change that is never saved is never republished.
@@ -1165,6 +1217,93 @@ impl Fake {
             }),
         );
     }
+
+    /// save-restart: a save with a change pending starts a check
+    /// run — a `$/progress` window opens and the run completes
+    /// `SAVE_RESTART_RUN_MS` later (see `complete_save_run`). A
+    /// save that lands while a run is open ends that run's token
+    /// and restarts the run from zero: rust-analyzer cancels and
+    /// restarts flycheck on every didSave (measured live
+    /// 2026-12-29 — 151 restarts, zero publishes, in one 300 s
+    /// window on a 72-member tree). A save with no change pending
+    /// and no run open — the bridge's open-time save assertion —
+    /// starts nothing.
+    fn handle_save_restart_save(&mut self, writer: &mut impl Write) {
+        if self.fresh_published {
+            return;
+        }
+        if self.save_run_token.is_none() && !self.changed_pending {
+            return;
+        }
+        if let Some(token) = self.save_run_token.take() {
+            // The superseded run's token ends as its replacement
+            // begins (RA ends each superseded run's token as it
+            // restarts).
+            notify_progress(writer, &token, false);
+        }
+        self.changed_pending = false;
+        self.save_run_count += 1;
+        let token = format!("save-restart-{}", self.save_run_count);
+        notify_progress(writer, &token, true);
+        self.save_run_token = Some(token);
+        self.save_run_deadline =
+            Some(std::time::Instant::now() + std::time::Duration::from_millis(SAVE_RESTART_RUN_MS));
+    }
+
+    /// The save-restart run's deadline elapsed undisturbed (the
+    /// serve loop calls this on its receive timeout): the fresh
+    /// set replaces the store and is published, and the run's
+    /// progress token ends.
+    fn complete_save_run(&mut self, writer: &mut impl Write) {
+        let Some(token) = self.save_run_token.take() else {
+            return;
+        };
+        self.save_run_deadline = None;
+        self.fresh_published = true;
+        let Some(uri) = self.opened_uri.clone() else {
+            return;
+        };
+        let diagnostics = vec![serde_json::json!({
+            "range": range(1, 0, 1, 5),
+            "severity": 1,
+            "source": "checksave",
+            "code": "fresh_code",
+            "message": "current diagnostic"
+        })];
+        let _ = write_message(
+            writer,
+            "fake-lsp",
+            &serde_json::json!({
+                "jsonrpc": "2.0",
+                "method": "textDocument/publishDiagnostics",
+                "params": {"uri": uri, "diagnostics": diagnostics}
+            }),
+        );
+        notify_progress(writer, &token, false);
+    }
+}
+
+/// How long a save-restart check run takes once started: longer
+/// than the bridge's 2 s didSave re-assertion cadence, so a bridge
+/// that re-asserts on cadence restarts the run forever and it
+/// never publishes — the scale livelock, in fixture form.
+const SAVE_RESTART_RUN_MS: u64 = 4_000;
+
+fn notify_progress(writer: &mut impl Write, token: &str, begin: bool) {
+    let value = if begin {
+        serde_json::json!({"kind": "begin", "title": "checking"})
+    } else {
+        serde_json::json!({"kind": "end"})
+    };
+    let _ = write_message(
+        writer,
+        "fake-lsp",
+        &serde_json::json!({
+            "jsonrpc": "2.0",
+            "method": "$/progress",
+            "params": {"token": token, "value": value}
+        }),
+    );
 }
 
 fn notify_diagnostics(writer: &mut impl Write, uri: &str, second_wave: bool) {

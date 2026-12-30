@@ -47,6 +47,22 @@ pub const SETTLE_POLL_MS: u64 = 250;
 /// re-assertion lands seconds after open, long past any measured
 /// backend initialization, and the wait still ends the moment
 /// evidence lands or the deadline expires.
+///
+/// The re-assertion fires only while no server work is in flight.
+/// A save-driven producer that restarts its run on every `didSave`
+/// (rust-analyzer's flycheck, measured live 2026-12-29) is
+/// livelocked by the cadence itself whenever one run outlasts it:
+/// each re-assertion cancels the run the previous save started,
+/// so no publish ever lands (151 restarts, zero publishes, in one
+/// 300 s window on a 72-member tree; the same wait on a small
+/// tree passes only because its run finishes inside the first
+/// window). While progress tokens are open, the wait defers the
+/// re-assertion a settle poll at a time and looks again — a
+/// server that began work did not drop the save, and re-asserting
+/// can only restart its run. When a run drains without producing
+/// evidence, no work is in flight and the re-assertions resume
+/// on this cadence, so the dropped-save rescue above is
+/// unchanged for the case it exists for.
 pub const DID_SAVE_RETRY_MS: u64 = 2_000;
 /// Readiness poll interval in milliseconds.
 pub const READY_POLL_MS: u64 = 100;
@@ -1383,15 +1399,27 @@ impl Session {
             }
             last_generation = Some(generation);
             if !evidence && Instant::now() >= next_resave {
-                // The save at open time may have landed before a
-                // save-driven server finished initializing and been
-                // dropped (see DID_SAVE_RETRY_MS): re-assert the
-                // saved state and keep waiting on the same
-                // deadline. Evidence is checked before this runs
-                // every iteration, so a publish provoked by an
-                // earlier save is never stamped over.
-                self.resave_open_documents(only_uri);
-                next_resave = Instant::now() + Duration::from_millis(DID_SAVE_RETRY_MS);
+                if in_flight > 0 {
+                    // A server with work in flight did not drop
+                    // the save — it is mid-run on it, and a
+                    // re-assertion can only restart that run (the
+                    // flycheck livelock; see DID_SAVE_RETRY_MS).
+                    // Defer by one settle poll and look again.
+                    // When the run drains, either its publish is
+                    // the evidence above or in_flight returns to
+                    // 0 and the re-assertions below resume.
+                    next_resave = Instant::now() + Duration::from_millis(SETTLE_POLL_MS);
+                } else {
+                    // The save at open time may have landed before a
+                    // save-driven server finished initializing and been
+                    // dropped (see DID_SAVE_RETRY_MS): re-assert the
+                    // saved state and keep waiting on the same
+                    // deadline. Evidence is checked before this runs
+                    // every iteration, so a publish provoked by an
+                    // earlier save is never stamped over.
+                    self.resave_open_documents(only_uri);
+                    next_resave = Instant::now() + Duration::from_millis(DID_SAVE_RETRY_MS);
+                }
             }
             if Instant::now() >= deadline {
                 let detail = if evidence {

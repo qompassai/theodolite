@@ -985,8 +985,8 @@ fn deployed_bridge_toml_shape_loads() {
     );
     // Bridge-expansion arms (2026-12-28), each stanza admitted
     // by its own live planted-control gate.
-    assert_eq!(config.formatters.len(), 26);
-    assert_eq!(config.daps.len(), 5);
+    assert_eq!(config.formatters.len(), 27);
+    assert_eq!(config.daps.len(), 6);
     assert_eq!(config.scips.len(), 5);
     let gdshader = config
         .server_by_id("gdshader-lsp")
