@@ -72,7 +72,25 @@ diagnostics_owner = true
 # backend cannot find the project root of a non-git workspace
 # under the bridge (git rev-parse short-circuit), so every Rust
 # diagnostics read through the bridge was a silent zero.
+# 2027-01-01 cure (theodolite bridge bacon-backend lane): the
+# flat key above is dead in bacon-ls 0.32.0 -- the string does
+# not occur in the binary. Since 0.27 the backend is chosen
+# once at initialize from the settings the client returns to
+# the server's workspace/configuration pull; this stanza
+# declared no settings, the bridge answered null, and the
+# server fell back to its Cargo backend, whose check graph
+# excludes integration-test targets -- so no diagnostics
+# evidence could ever arrive for any tests/ file (the standing
+# ServerNotReady holds on lumen tests/surface_map.rs,
+# tests/phase_foldin_stdio.rs and lumen-layersplit
+# tests/gate.rs; cause reproduced at every layer in the lumen
+# theodolite-retry runs 1-7). The settings below are the
+# estate parity gate's proven shape (theodolite
+# tests/parity.rs): backend "bacon", with the server running
+# the workspace's bacon producer itself (runInBackground),
+# whose job checks --workspace --all-targets, tests included.
 initialization_options = { useBaconBackend = true }
+settings = { backend = "bacon", bacon = { locationsFile = ".bacon-locations", runInBackground = true, runInBackgroundCommandArguments = "--headless -j bacon-ls", createPreferencesFile = true, validatePreferences = true, synchronizeAllOpenFilesWaitMillis = 2000, updateOnSave = true, updateOnSaveWaitMillis = 1000 } }
 env = { PATH = "/opt/cuda/bin:/home/phaedrus/.cargo/bin:/usr/local/bin:/usr/bin:/bin", RUSTC_WRAPPER = "", CUDA_HOME = "/opt/cuda", CUDARC_CUDA_VERSION = "13040" }
 
 [[server]]
