@@ -2075,18 +2075,45 @@ env = { PATH = "/home/phaedrus/.local/bin:/usr/local/bin:/usr/bin:/bin" }
 # syntax error in the package masks type errors (the
 # compiler aborts at parse), so the two planted classes
 # were gated in separate sub-steps.
+# 2027-01-01 repoint (theodolite Odin bridge route lane):
+# the dev-2026-11 binaries this stanza named are GONE from
+# the theodolite store -- ~/.local/share/theodolite/ols/
+# and ~/.local/share/theodolite/odin/ no longer exist on
+# disk. The wrapper's probe still answered ("ols
+# dev-2026-11") while every session died at spawn: bridge
+# error ServerDied, "server closed its stdout (EOF)"
+# (baseline probe, lane transcripts). The route is
+# repointed to the estate toolchain of record,
+# Owner-installed 2027-01-01 under the Odin install
+# ruling: ols dev-2026-12 at /opt/ols/bin/ols via the same
+# probe wrapper (bin/ols-lsp, re-pinned to answer "ols
+# dev-2026-12" and exec the /opt binary), and Odin
+# dev-2026-12 at /opt/odin/bin/odin on this stanza's env
+# PATH for the checker's shell-out. The measured
+# behaviours in the 2026-11-29/30 header above were
+# re-verified under the new pin in this lane's gate
+# (scratch package, one bridge session): a planted type
+# error (string literal assigned to an int) published
+# through the bridge -- Cannot convert '"not an int"' to
+# 'int' from 'untyped string', at the planted line -- and
+# the restored clean file read zero twice in the same
+# session; the no_publish_means_empty_ms opt-in below
+# remains the earned mechanism for always-clean files.
+# Nothing was removed by this repoint; the superseded
+# store copies were already absent. Transcripts:
+# ~/.local/share/pax/theo-odin-route-20270101/.
 [[server]]
 id = "ols"
 binary = "/home/phaedrus/.local/share/theodolite/bin/ols-lsp"
 version_probe = ["--version"]
-expect_version = "ols dev-2026-11"
+expect_version = "ols dev-2026-12"
 languages = ["odin"]
 extensions = ["odin"]
 language_ids = { odin = "odin" }
 readiness = "immediate"
 diagnostics_owner = true
 no_publish_means_empty_ms = 5000
-env = { PATH = "/home/phaedrus/.local/share/theodolite/odin/dist:/usr/local/bin:/usr/bin:/bin" }
+env = { PATH = "/opt/odin/bin:/usr/local/bin:/usr/bin:/bin" }
 
 # --- LaTeX: texlab 5.26.0 (latex-lsp/texlab, MIT; upstream
 # release v5.26.0 asset texlab-x86_64-linux.tar.gz, tarball
